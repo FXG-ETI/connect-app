@@ -1,6 +1,6 @@
 /* eden service worker: makes the site an installable app that opens instantly and works offline.
    Bump VERSION whenever you deploy changes to the app shell. */
-const VERSION = "eden-v7";
+const VERSION = "eden-v8";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 const FONTS = "connect-fonts";

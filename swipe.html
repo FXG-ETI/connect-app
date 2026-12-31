@@ -31,15 +31,12 @@
 (() => {
   const { $, $$, esc, ic } = C;
   const app = $("#app");
-  if (!C.session()) {
-    app.className = "page-in";
-    C.requireAuth(app, { icon: "flame", title: "Start <em>swiping</em>", text: "Scroll through people near you, like the ones you're into, and get a match when it's mutual." });
-    return;
-  }
   const s = C.session();
-  const F = Object.assign({ show: s.show ?? "", verified: false, dist: 50 }, C.ls.get("swipe-filters", {}) || {});
+  // Visitors can scroll the whole feed. Liking needs an account, or the demo account in one tap.
+  const guest = !s;
+  const F = Object.assign({ show: s?.show ?? "", verified: false, dist: 50 }, C.ls.get("swipe-filters", {}) || {});
   const saveF = () => C.ls.set("swipe-filters", F);
-  const TABS = { foryou: "For you", nearby: "Nearby", likes: "Likes you" };
+  const TABS = guest ? { foryou: "For you", nearby: "Nearby" } : { foryou: "For you", nearby: "Nearby", likes: "Likes you" };
   let tab = TABS[C.param("tab")] ? C.param("tab") : "foryou";
   const day = Math.floor(Date.now() / 864e5);
 
@@ -59,6 +56,7 @@
       <nav class="tt-tabs" aria-label="Feeds">${Object.entries(TABS).map(([k, l]) => `<button data-tab="${k}"${k === tab ? ' class="on" aria-current="page"' : ""}>${l}${k === "likes" ? `<b id="likesN"></b>` : ""}</button>`).join("")}</nav>
       <button class="tt-icon" id="filterBtn" aria-label="Filters" aria-expanded="false">${ic("sliders", 22)}</button>
     </div>
+    ${guest ? `<div class="tt-guest" role="note"><span>${ic("eye", 15)} Preview</span><button class="btn btn-like btn-sm" data-demo>Try the demo</button><a class="btn btn-sm tt-guest-join" href="signup.html">Join free</a></div>` : ""}
     <div class="tt-filters" id="filters" hidden>
       <select class="select" data-f="show" aria-label="Show me">${[["", "Everyone"], ["w", "Women"], ["m", "Men"], ["nb", "Non-binary"]].map(([v, l]) => `<option value="${v}"${F.show === v ? " selected" : ""}>${l}</option>`).join("")}</select>
       <select class="select" data-f="dist" aria-label="Distance">${[5, 10, 25, 50].map(d => `<option value="${d}"${+F.dist === d ? " selected" : ""}>Within ${d} km</option>`).join("")}</select>
@@ -75,7 +73,7 @@
   const capOf = m => m.prompts.length ? m.prompts[(m.id + day) % m.prompts.length] : null;
   function itemHTML(m, i) {
     const sc = C.matchScore(m);
-    const groups = C.memberGroups(m).filter(g => C.isJoined(g.id));
+    const groups = guest ? [] : C.memberGroups(m).filter(g => C.isJoined(g.id));
     const shared = new Set(sc?.shared || []);
     const cap = capOf(m);
     const lazy = i > 1 ? ' loading="lazy"' : "";
@@ -88,7 +86,7 @@
               <button class="tt-step l" data-step="-1" aria-label="Previous photo">${ic("back", 20)}</button><button class="tt-step r" data-step="1" aria-label="Next photo">${ic("next", 20)}</button>` : ""}
             <div class="tt-info">
               <div class="tt-badges">
-                ${m.likesYou ? '<span class="sc-pill gold">★ Likes you</span>' : ""}
+                ${m.likesYou && !guest ? '<span class="sc-pill gold">★ Likes you</span>' : ""}
                 ${m.online ? '<span class="sc-pill"><i class="dot"></i>Online</span>' : m.joinedDays < 30 ? '<span class="sc-pill">New here</span>' : ""}
               </div>
               <h2><a href="profile.html?id=${m.id}">${esc(m.name)}</a> <span>${m.age}</span>${m.verified ? C.vb(18) : ""}</h2>
@@ -111,6 +109,18 @@
       </section>`;
   }
   function endHTML() {
+    if (guest) return `
+      <section class="tt-item tt-end">
+        <div class="tt-stage"><div class="tt-media tt-done">
+          <div class="gate-ic">${ic("flame", 28)}</div>
+          <h2 class="h2">Liked what <em>you saw?</em></h2>
+          <p>Try the demo account to like people, get matches and chat in groups, or create your own free profile.</p>
+          <div class="gate-btns">
+            <button class="btn btn-like" data-demo>Try the demo account</button>
+            <a class="btn btn-ghost" href="signup.html">Create a free account</a>
+          </div>
+        </div></div>
+      </section>`;
     return `
       <section class="tt-item tt-end">
         <div class="tt-stage"><div class="tt-media tt-done">
@@ -129,16 +139,15 @@
   let people = [];
   function render(keepScroll = false) {
     people = feedFor(tab);
-    const n = likesYouCount();
-    $("#likesN").textContent = n || "";
-    $("#likesN").hidden = !n;
+    const n = likesYouCount(), badge = $("#likesN");
+    if (badge) { badge.textContent = n || ""; badge.hidden = !n; }
     const y = feed.scrollTop;
     feed.innerHTML = people.map(itemHTML).join("") + endHTML();
     paintSupers();
     feed.scrollTop = keepScroll ? y : 0;
     observe();
   }
-  const paintSupers = () => $$(".slc", feed).forEach(e => (e.textContent = C.superLeft() ? `${C.superLeft()} left` : `${C.SUPER_COST} coins`));
+  const paintSupers = () => $$(".slc", feed).forEach(e => (e.textContent = guest ? "Super" : C.superLeft() ? `${C.superLeft()} left` : `${C.SUPER_COST} coins`));
 
   // ---------- Which person is on screen ----------
   let current = null;
@@ -187,6 +196,7 @@
   }
   function like(item, { superLike = false, x, y } = {}) {
     const m = C.member(item.dataset.id);
+    if (guest) return askJoin(m, superLike);
     if (C.isPassed(m.id)) { C.unpass(m.id); item.querySelector('[data-act="pass"]').classList.remove("on"); }
     if (superLike) {
       if (C.isSuper(m.id)) return C.toast(`You already Super liked ${m.name}`);
@@ -199,7 +209,7 @@
     const res = C.like(m.id, { superLike });
     setLiked(item, true);
     burst(item, x, y);
-    $("#likesN").textContent = likesYouCount() || "";
+    if ($("#likesN")) $("#likesN").textContent = likesYouCount() || "";
     if (res.match) setTimeout(() => showMatch(m, superLike), 450);
     else { if (superLike) C.toast(`Super like sent to ${m.name} ⭐`); setTimeout(() => current === item && go(1), 700); }
   }
@@ -221,6 +231,7 @@
       else like(item);
     } else if (kind === "super") like(item, { superLike: true });
     else if (kind === "pass") {
+      if (guest) return go(1);
       if (C.isPassed(m.id)) { C.unpass(m.id); b.classList.remove("on"); C.toast(`Undone. ${m.name} is back in your feed`); return; }
       if (C.isLiked(m.id)) { C.unlike(m.id); setLiked(item, false); }
       C.pass(m.id); b.classList.add("on");
@@ -300,6 +311,23 @@
     $("#keep").addEventListener("click", () => { closeMatch(); go(1); });
   }
   const closeMatch = () => { layer.hidden = true; layer.innerHTML = ""; };
+
+  // Visitors: liking opens this card instead, with the demo account one tap away.
+  function askJoin(m, superLike) {
+    layer.innerHTML = `
+      <div class="sm-in" role="dialog" aria-modal="true" aria-label="Try eden to like ${esc(m.name)}">
+        <span class="av sm-solo" style="background-image:url(${C.avatar(m)})"></span>
+        <p class="sm-kicker">${superLike ? "Super like" : "Like"} · ${esc(m.name)}, ${m.age}</p>
+        <h2 class="sm-title sm-ask">Like what <em>you see?</em></h2>
+        <p>Try everything with the demo account in one tap, or create a free profile to like ${esc(m.name)}, get matches and chat in groups.</p>
+        <button class="btn btn-like btn-lg btn-block" data-demo>${ic("flame", 18)} Try the demo account</button>
+        <a class="btn btn-ghost btn-lg btn-block" href="signup.html">Create a free account</a>
+        <button class="link" id="keep">Keep browsing</button>
+      </div>`;
+    layer.hidden = false;
+    $("#keep").focus();
+    $("#keep").addEventListener("click", closeMatch);
+  }
 
   // ---------- Keyboard ----------
   document.addEventListener("keydown", e => {
