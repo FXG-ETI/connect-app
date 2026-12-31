@@ -1,4 +1,4 @@
-/* connect — shared front-end core: demo data, local storage, app shell and helpers.
+/* eden — shared front-end core: demo data, local storage, app shell and helpers.
    Everything here is front end only; replace the demo data and storage with your API. */
 (() => {
   "use strict";
@@ -70,7 +70,7 @@
   const ic = (C.ic = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`);
   C.vb = (s = 16) => `<span class="vb" title="Photo verified" style="width:${s}px;height:${s}px">${ic("check", Math.round(s * .62))}</span>`;
   C.mark = (s = 30) => `<svg width="${s}" height="${s}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="16" r="8.4" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="20" cy="16" r="8.4" fill="none" stroke="var(--accent)" stroke-width="2.6"/></svg>`;
-  C.logo = () => `<a href="index.html" class="logo" aria-label="connect home">${C.mark()}<span>connect</span></a>`;
+  C.logo = () => `<a href="index.html" class="logo" aria-label="eden home">${C.mark()}<span>eden</span></a>`;
 
   // ---------- Demo data (seeded, so every page sees the same people) ----------
   let seed = 41;
@@ -196,6 +196,64 @@
     { id: "crown", name: "Crown", emoji: "👑", cost: 500 }
   ];
   C.gift = id => C.GIFTS.find(g => g.id === id);
+
+  // ---------- Live price list (things viewers can request from a host, paid in coins; virtual only) ----------
+  C.MENU_ITEMS = [
+    { id: "shout", emoji: "📣", name: "Shoutout", desc: "The host says hi to you by name", price: 30 },
+    { id: "question", emoji: "❓", name: "Ask a question", desc: "Your question jumps to the top of the queue", price: 50 },
+    { id: "song", emoji: "🎵", name: "Song request", desc: "Pick the next song on the stream", price: 80 },
+    { id: "topic", emoji: "🎯", name: "Pick the next topic", desc: "Choose what the stream talks about next", price: 120 },
+    { id: "pin", emoji: "📌", name: "Name on screen", desc: "Your name is pinned on the stream for 5 minutes", price: 150 }
+  ];
+  C.menuItem = id => C.MENU_ITEMS.find(x => x.id === id);
+  // Each demo host offers a few items at their own prices.
+  C.hostMenu = streamId => {
+    const r = seeded("menu" + streamId);
+    return C.MENU_ITEMS.filter((_, k) => k === 0 || r() > .35).map(x => ({ ...x, price: Math.max(10, Math.round(x.price * (.8 + r() * .7) / 5) * 5) }));
+  };
+  // Your own price list for when you go live.
+  C.myMenu = () => {
+    const saved = ls.get("my-menu", null);
+    return C.MENU_ITEMS.map(x => ({ ...x, on: saved?.[x.id]?.on ?? true, price: saved?.[x.id]?.price ?? x.price }));
+  };
+  C.saveMyMenu = items => ls.set("my-menu", Object.fromEntries(items.map(x => [x.id, { on: !!x.on, price: Math.max(5, Math.min(5000, Math.round(+x.price) || x.price)) }])));
+
+  // ---------- Ratings & reviews ----------
+  const ratings = () => { const v = ls.get("ratings", {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+  C.myRating = target => ratings()[target] || null;
+  C.rate = (target, stars, text = "") => {
+    const r = ratings();
+    r[target] = { stars: Math.max(1, Math.min(5, Math.round(stars))), text: String(text).slice(0, 500), ts: Date.now() };
+    ls.set("ratings", r);
+    return r[target];
+  };
+  // Stream ratings: demo hosts start with a seeded score; your rating is added on top.
+  C.streamRating = id => {
+    const r = seeded("rate" + id), count = 20 + Math.floor(r() * 400), avg = 4.1 + r() * .85, mine = C.myRating(`stream:${id}`);
+    const total = avg * count + (mine ? mine.stars : 0), n = count + (mine ? 1 : 0);
+    return { avg: Math.round(total / n * 10) / 10, count: n };
+  };
+  // Sample app reviews, written as fictional demo members and labelled as such on the page.
+  C.SAMPLE_REVIEWS = [
+    [0, 5, "The group chats are such a good idea. I matched with someone and we said hi in Foodies first, no awkward DMs."],
+    [5, 5, "Love that I can see who already likes me without paying. Swipe feed feels like TikTok, very smooth."],
+    [7, 4, "Verification took 30 seconds and the blue tick definitely helps. Would love more groups."],
+    [11, 5, "Red packets in the group chats are chaotic in the best way 😂"],
+    [13, 4, "Clean design, no pushy upsells. Live streams are fun on a Sunday."],
+    [15, 5, "Felt safe from the start. The admin team replied to my report in minutes."],
+    [18, 3, "Good app, but I wish there were more people nearby in my area yet."],
+    [21, 5, "The Likes you tab is free?! Already better than the big apps."]
+  ];
+  C.appReviews = () => {
+    const sample = C.SAMPLE_REVIEWS.filter(([id]) => C.member(id)).map(([id, stars, text], k) => ({ who: id, stars, text, ts: Date.now() - (k + 1) * 3.7 * DAY, sample: true }));
+    const mine = C.myRating("app");
+    return mine ? [{ who: "me", ...mine }, ...sample] : sample;
+  };
+  C.appRating = () => {
+    const all = C.appReviews(), n = all.length;
+    return { avg: n ? Math.round(all.reduce((a, x) => a + x.stars, 0) / n * 10) / 10 : 0, count: n, dist: [5, 4, 3, 2, 1].map(s => all.filter(x => x.stars === s).length) };
+  };
+  C.stars = (n, size = 14) => `<span class="stars" aria-label="${n} out of 5 stars">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= Math.round(n) ? "on" : ""}" style="font-size:${size}px">★</i>`).join("")}</span>`;
   C.VIEWERS = ["maya.k", "leo_92", "sunnydays", "tunde.o", "itsjules", "ruby.r", "marcus_b", "nina.wav", "kai_coffee", "priya_s", "ethan.j", "zara.x", "sam.rivers", "noah_p", "isla.moon", "chidi_c", "freya.lou", "omar.k"];
   C.CHAT_LINES = ["hiii 👋", "this is such a vibe", "where are you streaming from?", "just joined, what did I miss?", "haha 😂", "the lighting is so good", "🔥🔥🔥", "first time here, hello!", "how was your day?", "love this", "can you say hi to me pls", "watching from Manchester 👋", "lol same", "this made my night", "what's your favourite spot in town?", "okay I'm staying for this", "💖💖"];
   C.HOST_LINES = ["hiii welcome in everyone!", "thank you for the follows 🥹", "okay okay, next question", "drop where you're watching from 👇", "haha stop 😂", "you guys are the best, honestly"];
@@ -234,7 +292,7 @@
 
   // ---------- Accounts & session ----------
   // Demo only: accounts live in this browser's storage. Real sign-in must happen on a server.
-  C.DEMO_EMAIL = "demo@connect.app";
+  C.DEMO_EMAIL = "demo@eden.app";
   C.DEMO_PASSWORD = "demo1234";
   const DEMO_PROFILE = {
     name: "Alex", dob: "1996-04-18", g: "m", show: "", verified: true, demo: true,
@@ -477,13 +535,13 @@
   C.markGroupRead = gid => { const r = gread(); r[gid] = Date.now(); ls.set("gread", r); paintBadges(); };
 
   // ---------- Private chat with the admins ----------
-  C.ADMIN = { name: "connect Team", sub: "Admins · usually reply within minutes" };
+  C.ADMIN = { name: "eden Team", sub: "Admins · usually reply within minutes" };
   C.support = () => {
     let t = ls.get("support", null);
     if (!Array.isArray(t)) {
       const n = (C.session() || {}).name || "there";
       t = [
-        { from: "admin", text: `Hi ${n}, welcome to connect 👋 This is your private chat with our admin team.`, ts: Date.now() - 26 * HOUR },
+        { from: "admin", text: `Hi ${n}, welcome to eden 👋 This is your private chat with our admin team.`, ts: Date.now() - 26 * HOUR },
         { from: "admin", text: "Personal messages between members are switched off to keep everyone safe. Chat with people in groups, and message us here any time about safety, reports or your account.", ts: Date.now() - 26 * HOUR + 4000 }
       ];
       ls.set("support", t);
@@ -612,8 +670,8 @@
 
   C.footer = () => `
     <footer class="foot">
-      <span>© ${new Date().getFullYear()} connect · For adults 18+</span>
-      <nav><a href="#">Safety</a><a href="#">Community rules</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a></nav>
+      <span>© ${new Date().getFullYear()} eden · For adults 18+</span>
+      <nav><a href="reviews.html">Reviews</a><a href="#">Safety</a><a href="#">Community rules</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a></nav>
     </footer>`;
 
   C.requireAuth = (el, w) => {
@@ -695,7 +753,7 @@
       <div class="agegate-box">
         ${C.logo()}
         <h2 class="h3">For adults <em>only</em></h2>
-        <p>connect is a dating and social community for people aged 18 and over. Please confirm your age to continue.</p>
+        <p>eden is a dating and social community for people aged 18 and over. Please confirm your age to continue.</p>
         <button class="btn btn-primary btn-lg" data-age-ok>I'm 18 or older</button>
         <a class="textbtn" href="https://www.google.com">Leave</a>
         <p class="demo-note">Design demo: every member shown is AI-generated and fictional, and nothing you do here leaves your device.</p>
@@ -732,7 +790,7 @@
   // Install buttons show when the browser offers installing, or on iPhone/iPad (Add to Home Screen).
   C.paintInstall = () => $$("[data-install]").forEach(b => (b.hidden = standalone() || !(installEvent || isIOS)));
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; C.paintInstall(); });
-  addEventListener("appinstalled", () => { installEvent = null; C.paintInstall(); C.toast("connect is installed. Open it from your home screen or apps.", 4000); });
+  addEventListener("appinstalled", () => { installEvent = null; C.paintInstall(); C.toast("eden is installed. Open it from your home screen or apps.", 4000); });
   C.install = async () => {
     if (installEvent) {
       installEvent.prompt();

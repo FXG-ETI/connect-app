@@ -13,8 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="connect">
-<title>connect · Live</title>
+<meta name="apple-mobile-web-app-title" content="eden">
+<title>eden · Live</title>
 <script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -48,7 +48,7 @@
   const here = `stream.html?id=${x.id}`;
   const toLogin = () => { location.href = `login.html?next=${encodeURIComponent(here)}`; };
   const pick = a => a[Math.floor(Math.random() * a.length)];
-  document.title = `${m.name} is live · connect`;
+  document.title = `${m.name} is live · eden`;
 
   app.innerHTML = `
     <div class="stream">
@@ -58,7 +58,7 @@
           <div class="feed" style="background-image:url(${C.photo(m, 0, 720, 16 / 9)})"></div>
           <div class="sc-top">
             <div class="host-chip">
-              <a href="profile.html?id=${m.id}"><span class="av" style="background-image:url(${C.avatar(m)})"></span><span><b>${esc(m.name)}</b><small id="likes"></small></span></a>
+              <a href="profile.html?id=${m.id}"><span class="av" style="background-image:url(${C.avatar(m)})"></span><span><b>${esc(m.name)}</b><small><span class="hc-rate" id="hcRate"></span> · <span id="likes"></span></small></span></a>
               <button class="follow" id="follow"></button>
             </div>
             <div class="sc-right">
@@ -68,6 +68,7 @@
             </div>
           </div>
           <div class="sc-gifters" id="gifters" aria-label="Top gifters"></div>
+          <div class="req-queue" id="queue" aria-live="polite" hidden></div>
           <div class="sc-title"><small>${esc(x.cat)}</small>${esc(x.title)}</div>
           <div class="fx" id="fx"></div>
         </div>
@@ -79,17 +80,34 @@
         <form class="lc-input" id="chatForm">
           <input id="chatIn" maxlength="150" autocomplete="off" placeholder="${s ? "Say something nice…" : "Log in to chat"}" aria-label="Chat message">
           <button type="button" class="round" id="heartBtn" aria-label="Send hearts">${ic("heart", 20)}</button>
+          <button type="button" class="round" id="rateBtn" aria-label="Rate this stream" aria-expanded="false">${ic("star", 20)}</button>
           <button type="button" class="round gift-btn" id="giftBtn" aria-label="Open gifts" aria-expanded="false">${ic("gift", 20)}</button>
+        </form>
+        <form class="rate-panel" id="ratePanel" hidden>
+          <b>Rate ${esc(m.name)}'s stream</b>
+          <div class="star-input" id="starInput" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(k => `<button type="button" data-star="${k}" role="radio" aria-label="${k} star${k > 1 ? "s" : ""}">★</button>`).join("")}</div>
+          <input id="rateText" maxlength="200" placeholder="Say what you liked (optional)" autocomplete="off">
+          <div class="rate-btns"><button type="button" class="btn btn-ghost btn-sm" id="rateCancel">Cancel</button><button class="btn btn-accent btn-sm" id="rateSend" disabled>Submit rating</button></div>
         </form>
         <div class="gifts" id="gifts">
           <div class="gifts-head">
-            <span class="bal">${C.coinIc(16)} <span data-coins>${C.coins().toLocaleString()}</span> coins</span>
-            <a class="link" id="getCoins" href="${s ? `coins.html?next=${encodeURIComponent(here)}` : `login.html?next=${encodeURIComponent(here)}`}">${s ? "Get coins" : "Log in to gift"}</a>
+            <div class="gtabs" role="tablist">
+              <button type="button" class="on" data-gtab="gifts" role="tab" aria-selected="true">Gifts</button>
+              <button type="button" data-gtab="menu" role="tab" aria-selected="false">${esc(m.name)}'s price list</button>
+            </div>
+            <span class="bal">${C.coinIc(16)} <span data-coins>${C.coins().toLocaleString()}</span></span>
           </div>
-          <div class="ggrid">${C.GIFTS.map(g => `
+          <div class="ggrid" id="giftGrid">${C.GIFTS.map(g => `
             <button class="gift" data-gift="${g.id}" title="${g.name} · ${g.cost} coins">
               <span class="g">${g.emoji}</span><span>${g.name}</span><small>${C.coinIc(11)}${g.cost}</small>
             </button>`).join("")}</div>
+          <div class="menu-list" id="menuList" hidden>${C.hostMenu(x.id).map(it => `
+            <button class="menu-item" data-menu="${it.id}" data-price="${it.price}">
+              <span class="mi-emoji">${it.emoji}</span>
+              <span class="mi-text"><b>${esc(it.name)}</b><small>${esc(it.desc)}</small></span>
+              <span class="mi-price">${C.coinIc(13)} ${it.price}</span>
+            </button>`).join("")}</div>
+          <a class="link gifts-coins" id="getCoins" href="${s ? `coins.html?next=${encodeURIComponent(here)}` : `login.html?next=${encodeURIComponent(here)}`}">${s ? "Get coins" : "Log in to send gifts"}</a>
         </div>
       </aside>
     </div>`;
@@ -111,7 +129,10 @@
     $("#follow").textContent = on ? "Following" : "+ Follow";
     $("#follow").classList.toggle("on", on);
   };
-  const paintGifts = () => $$("[data-gift]").forEach(b => b.classList.toggle("cant", !!s && C.gift(b.dataset.gift).cost > C.coins()));
+  const paintGifts = () => {
+    $$("[data-gift]").forEach(b => b.classList.toggle("cant", !!s && C.gift(b.dataset.gift).cost > C.coins()));
+    $$("[data-menu]").forEach(b => b.classList.toggle("cant", !!s && +b.dataset.price > C.coins()));
+  };
   const paintBoard = () => {
     const top = [...board.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
     $("#gifters").innerHTML = top.map(([n]) => C.handleAv(n, 28)).join("");
@@ -208,11 +229,80 @@
     setTimeout(() => say(m.name, `thank you ${s.name} for the ${g.name}! ${g.emoji}`, "host"), 1300);
   });
 
+  // ---------- Price list: requests viewers can buy ----------
+  $$("[data-gtab]").forEach(b => b.addEventListener("click", () => {
+    const menu = b.dataset.gtab === "menu";
+    $$("[data-gtab]").forEach(t => { t.classList.toggle("on", t === b); t.setAttribute("aria-selected", t === b); });
+    $("#giftGrid").hidden = menu;
+    $("#menuList").hidden = !menu;
+  }));
+  const queue = [];
+  const paintQueue = () => {
+    const q = $("#queue");
+    q.hidden = !queue.length;
+    q.innerHTML = queue.length ? `<small>Requests · ${queue.length}</small>${queue.slice(0, 3).map(r => `<div class="${r.mine ? "mine" : ""}"><span>${r.item.emoji}</span><b>${esc(r.who)}</b><em>${esc(r.item.name)}</em></div>`).join("")}` : "";
+  };
+  const request = (who, item, mine = false) => {
+    const r = { who, item, mine };
+    queue.push(r); paintQueue();
+    add(`<div class="lc-msg gifted"><span class="g">${item.emoji}</span><span><b>${esc(who)}</b>requested ${esc(item.name)}</span></div>`);
+    // The host works through the queue in order.
+    setTimeout(() => {
+      say(m.name, item.id === "shout" ? `big shoutout to ${who}! 👋` : item.id === "song" ? `okay ${who}, your song's up next 🎵` : item.id === "question" ? `${who}, love this question, answering now` : item.id === "topic" ? `you heard ${who}, new topic! 🎯` : `${who}, you're pinned for 5 minutes 📌`, "host");
+    }, 1400 + queue.length * 900);
+    setTimeout(() => { queue.splice(queue.indexOf(r), 1); paintQueue(); if (mine) sys(`${m.name} completed your request: ${item.name} ✓`); }, 14000 + queue.length * 4000);
+  };
+  $("#menuList").addEventListener("click", e => {
+    const b = e.target.closest("[data-menu]");
+    if (!b) return;
+    if (!s) return toLogin();
+    const item = { ...C.menuItem(b.dataset.menu), price: +b.dataset.price };
+    if (!C.spend(item.price)) {
+      C.toast(`You need ${item.price - C.coins()} more coins for ${item.name}`);
+      const link = $("#getCoins");
+      link.classList.remove("pulse"); void link.offsetWidth; link.classList.add("pulse");
+      return;
+    }
+    C.logGift(x.id, `menu:${item.id}`);
+    request(s.name, item, true);
+    paintGifts();
+    C.toast(`${item.name} requested · ${item.price} coins`);
+  });
+
+  // ---------- Rate this stream ----------
+  const paintRating = () => { const r = C.streamRating(x.id); $("#hcRate").textContent = `★ ${r.avg.toFixed(1)}`; $("#hcRate").title = `${r.count.toLocaleString()} ratings`; };
+  let stars = C.myRating(`stream:${x.id}`)?.stars || 0;
+  const paintStars = () => {
+    $$("#starInput [data-star]").forEach(b => { b.classList.toggle("on", +b.dataset.star <= stars); b.setAttribute("aria-checked", +b.dataset.star === stars); });
+    $("#rateSend").disabled = !stars;
+  };
+  $("#rateBtn").addEventListener("click", () => {
+    if (!s) return toLogin();
+    const open = $("#ratePanel").hidden;
+    $("#ratePanel").hidden = !open;
+    $("#rateBtn").classList.toggle("on", open);
+    $("#rateBtn").setAttribute("aria-expanded", open);
+    if (open) { $("#rateText").value = C.myRating(`stream:${x.id}`)?.text || ""; paintStars(); }
+  });
+  $("#starInput").addEventListener("click", e => { const b = e.target.closest("[data-star]"); if (b) { stars = +b.dataset.star; paintStars(); } });
+  $("#rateCancel").addEventListener("click", () => { $("#ratePanel").hidden = true; $("#rateBtn").classList.remove("on"); });
+  $("#ratePanel").addEventListener("submit", e => {
+    e.preventDefault();
+    if (!stars) return;
+    const had = !!C.myRating(`stream:${x.id}`);
+    C.rate(`stream:${x.id}`, stars, $("#rateText").value.trim());
+    $("#ratePanel").hidden = true; $("#rateBtn").classList.add("on");
+    paintRating();
+    sys(`You ${had ? "updated your rating" : "rated this stream"}: ${"★".repeat(stars)}${"☆".repeat(5 - stars)}`);
+    C.toast("Thanks for rating the stream");
+  });
+
   // ---------- Demo activity (replace with your realtime feed) ----------
   const cheap = C.GIFTS.filter(g => g.cost <= 100);
   function tick() {
     const r = Math.random();
     if (r < .06) received(pick(C.VIEWERS), Math.random() < .8 ? pick(cheap.slice(0, 4)) : pick(cheap));
+    else if (r < .085) request(pick(C.VIEWERS), pick(C.hostMenu(x.id)));
     else if (r < .74) say(pick(C.VIEWERS), pick(C.CHAT_LINES));
     else if (r < .82) say(m.name, pick(C.HOST_LINES), "host");
     else sys(`${pick(C.VIEWERS)} joined`);
@@ -224,7 +314,7 @@
 
   sys("Welcome to the live chat! Be kind. Hosts and moderators remove anyone breaking the community rules.");
   for (let i = 0; i < 7; i++) say(pick(C.VIEWERS), pick(C.CHAT_LINES));
-  paintCounters(); paintTimer(); paintFollow(); paintGifts();
+  paintCounters(); paintTimer(); paintFollow(); paintGifts(); paintRating();
   setInterval(paintTimer, 1000);
   setTimeout(tick, 600);
 })();

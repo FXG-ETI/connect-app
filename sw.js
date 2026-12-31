@@ -1,6 +1,6 @@
-/* connect service worker: makes the site an installable app that opens instantly and works offline.
+/* eden service worker: makes the site an installable app that opens instantly and works offline.
    Bump VERSION whenever you deploy changes to the app shell. */
-const VERSION = "connect-v5";
+const VERSION = "connect-v6";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 const FONTS = "connect-fonts";
@@ -8,7 +8,7 @@ const FONTS = "connect-fonts";
 const PAGES = [
   "index.html", "swipe.html", "live.html", "stream.html", "golive.html", "coins.html", "messages.html",
   "groups.html", "redpacket.html", "packet.html", "profile.html", "edit-profile.html", "account.html",
-  "login.html", "signup.html", "verify.html", "gallery.html", "offline.html"
+  "login.html", "signup.html", "verify.html", "gallery.html", "reviews.html", "offline.html"
 ];
 const FILES = [
   "./", ...PAGES, "manifest.webmanifest",

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "connect · Meet people near you",
-  "short_name": "connect",
+  "name": "eden · Meet people near you",
+  "short_name": "eden",
   "description": "Meet verified people near you, chat in groups, watch live streams and send red packets.",
   "start_url": "./swipe.html",
   "scope": "./",

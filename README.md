@@ -1,4 +1,4 @@
-# connect (demo)
+# eden (demo)
 
 A design demo of a dating web app. Every member shown is AI-generated and fictional.
 Live site: https://fxg-eti.github.io/connect-app/

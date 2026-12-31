@@ -13,8 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="connect">
-<title>connect · Go live</title>
+<meta name="apple-mobile-web-app-title" content="eden">
+<title>eden · Go live</title>
 <script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,7 +36,7 @@
   const s = C.session();
   const pick = a => a[Math.floor(Math.random() * a.length)];
   let media = null, micOn = true, camOn = true;
-  let cfg = { title: "", cat: C.LIVE_CATS[0], gifts: true };
+  let cfg = { title: "", cat: C.LIVE_CATS[0], gifts: true, menu: [] };
 
   // ---------- Camera ----------
   async function startCamera() {
@@ -101,12 +101,22 @@
             <div class="toggle-row"><div><b>Only followers can chat</b><small>Useful if your chat gets busy.</small></div><label class="switch"><input type="checkbox" id="optFollowers" aria-label="Only followers can chat"><i></i></label></div>
             <div class="toggle-row"><div><b>Notify my followers</b><small>Let the people who follow you know you're live.</small></div><label class="switch"><input type="checkbox" id="optNotify" checked aria-label="Notify my followers"><i></i></label></div>
           </div>
+          <div class="field">
+            <span>Your price list <small class="muted" style="font-weight:500">· requests viewers can buy with coins while you're live</small></span>
+            <div class="menu-edit" id="menuEdit">${C.myMenu().map(it => `
+              <div class="me-row${it.on ? "" : " off"}" data-id="${it.id}">
+                <label class="switch"><input type="checkbox" data-on${it.on ? " checked" : ""} aria-label="Offer ${esc(it.name)}"><i></i></label>
+                <span class="mi-emoji">${it.emoji}</span>
+                <span class="mi-text"><b>${esc(it.name)}</b><small>${esc(it.desc)}</small></span>
+                <label class="me-price">${C.coinIc(14)}<input type="number" min="5" max="5000" step="5" value="${it.price}" data-price aria-label="${esc(it.name)} price in coins"></label>
+              </div>`).join("")}</div>
+          </div>
           <div class="rules">
             <b>Live community rules</b>
             <ul>
               <li>${ic("check", 16)} Keep it clothed and respectful. Nudity or sexual content ends a stream immediately.</li>
               <li>${ic("check", 16)} Don't share phone numbers, addresses or other contact details on stream.</li>
-              <li>${ic("check", 16)} Never ask viewers for money or payment outside connect.</li>
+              <li>${ic("check", 16)} Never ask viewers for money or payment outside eden.</li>
               <li>${ic("check", 16)} Everyone on camera must be 18+ and agree to appear.</li>
             </ul>
             <label class="check"><input type="checkbox" id="agree"> I've read and agree to the live community rules.</label>
@@ -141,12 +151,20 @@
     });
 
     $("#title").addEventListener("input", e => { $("#titleCount").textContent = `${e.target.value.length} / 60`; });
+    // Price list: switching an item off greys it out; every change is saved for next time.
+    const readMenu = () => $$("#menuEdit .me-row").map(row => ({ ...C.menuItem(row.dataset.id), on: $("[data-on]", row).checked, price: Math.max(5, Math.min(5000, Math.round(+$("[data-price]", row).value) || C.menuItem(row.dataset.id).price)) }));
+    $("#menuEdit").addEventListener("change", e => {
+      const row = e.target.closest(".me-row");
+      row.classList.toggle("off", !$("[data-on]", row).checked);
+      C.saveMyMenu(readMenu());
+    });
     $("#glForm").addEventListener("submit", e => {
       e.preventDefault();
       const err = t => ($("#err").textContent = t);
       cfg.title = $("#title").value.trim();
       cfg.cat = $('input[name="cat"]:checked').value;
       cfg.gifts = $("#optGifts").checked;
+      cfg.menu = readMenu().filter(x => x.on);
       if (cfg.title.length < 3) return err("Give your stream a title so people know what it's about.");
       if (!$("#agree").checked) return err("Please agree to the live community rules first.");
       countdown();
@@ -192,6 +210,7 @@
         </div>
         <aside class="lchat" aria-label="Live chat">
           <div class="lc-head"><b>Live chat</b><small id="newFollowers">0 new followers</small></div>
+          ${cfg.menu.length ? `<div class="host-reqs" id="hostReqs"><div class="hr-head"><b>Requests</b><small id="reqCount">None yet</small></div><div id="reqList"></div></div>` : ""}
           <div class="lc-msgs" id="msgs" aria-live="polite"></div>
           <form class="lc-input" id="chatForm">
             <input id="chatIn" maxlength="150" autocomplete="off" placeholder="Reply to your viewers…" aria-label="Chat message">
@@ -242,7 +261,32 @@
       }
     };
 
-    sys(`You're live! ${cfg.gifts ? "Gifts are on." : "Gifts are off."} Viewers will start joining in a moment.`);
+    // Paid requests from your price list.
+    const reqs = [];
+    const paintReqs = () => {
+      if (!$("#reqList")) return;
+      const open = reqs.filter(r => !r.done);
+      $("#reqCount").textContent = open.length ? `${open.length} waiting · ${stats.menuCoins} 💎 earned` : stats.menuCoins ? `All done · ${stats.menuCoins} 💎 earned` : "None yet";
+      $("#reqList").innerHTML = open.slice(0, 4).map(r => `<div class="hr-item"><span class="mi-emoji">${r.item.emoji}</span><span><b>${esc(r.who)}</b><small>${esc(r.item.name)} · ${r.item.price} coins</small></span><button class="btn btn-ghost btn-sm" data-done="${r.id}">Done</button></div>`).join("");
+    };
+    stats.menuCoins = 0; stats.requests = 0;
+    const newRequest = (who, item) => {
+      reqs.push({ id: reqs.length + 1, who, item, done: false });
+      stats.menuCoins += item.price; stats.diamonds += item.price; stats.requests++;
+      $("#diamonds") && ($("#diamonds").textContent = stats.diamonds.toLocaleString());
+      add(`<div class="lc-msg gifted"><span class="g">${item.emoji}</span><span><b>${esc(who)}</b>requested ${esc(item.name)} · ${item.price} coins</span></div>`);
+      paintReqs();
+    };
+    $("#reqList")?.addEventListener("click", e => {
+      const b = e.target.closest("[data-done]");
+      if (!b) return;
+      const r = reqs.find(x => x.id === +b.dataset.done);
+      r.done = true;
+      say(s.name, `${r.item.emoji} done for ${r.who}!`, "host");
+      paintReqs();
+    });
+
+    sys(`You're live! ${cfg.gifts ? "Gifts are on." : "Gifts are off."}${cfg.menu.length ? ` Your price list has ${cfg.menu.length} item${cfg.menu.length === 1 ? "" : "s"}.` : ""} Viewers will start joining in a moment.`);
 
     const timer = setInterval(() => { $("#timer").textContent = `LIVE ${C.duration((Date.now() - t0) / 1000)}`; }, 1000);
     let sim;
@@ -256,6 +300,7 @@
       const r = Math.random();
       if (stats.viewers > 3) {
         if (cfg.gifts && r < .07) gift(pick(C.VIEWERS), Math.random() < .85 ? pick(C.GIFTS.slice(0, 4)) : pick(C.GIFTS.slice(4, 7)));
+        else if (cfg.menu.length && r < .11) newRequest(pick(C.VIEWERS), pick(cfg.menu));
         else if (r < .2) sys(`${pick(C.VIEWERS)} joined`);
         else if (r < .26) { stats.followers++; $("#newFollowers").textContent = `${stats.followers} new follower${stats.followers === 1 ? "" : "s"}`; sys(`${pick(C.VIEWERS)} followed you`); }
         else if (r < .3) say(pick(C.VIEWERS), `hi ${s.name}! 👋`);
@@ -307,7 +352,7 @@
             <div class="stat"><b>${C.kfmt(st.diamonds)}</b><span>Diamonds</span></div>
             <div class="stat"><b>${st.followers}</b><span>New followers</span></div>
           </div>
-          <p class="hint">${st.gifts ? `You received ${st.gifts} gift${st.gifts === 1 ? "" : "s"}. ` : ""}Demo stats: nothing was broadcast and no diamonds were earned.</p>
+          <p class="hint">${st.gifts ? `You received ${st.gifts} gift${st.gifts === 1 ? "" : "s"}. ` : ""}${st.requests ? `${st.requests} paid request${st.requests === 1 ? "" : "s"} from your price list (${st.menuCoins} 💎). ` : ""}Demo stats: nothing was broadcast and no diamonds were earned.</p>
           <div class="gate-btns">
             <a class="btn btn-primary btn-lg" href="live.html">Back to Live</a>
             <button class="btn btn-ghost btn-lg" id="again">Go live again</button>
