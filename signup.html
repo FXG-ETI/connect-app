@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="eden">
 <title>eden · Create your account</title>
-<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d";addEventListener("pagereveal",function(e){var v=e.viewTransition;v&&[v.ready,v.finished,v.updateCallbackDone].forEach(function(p){p&&p.catch(function(){})})})</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -216,6 +216,22 @@
     const name = $("#name").value.trim().replace(/^./, c => c.toUpperCase());
     // Photos are resized so the whole profile fits in this demo's browser storage.
     const shrunk = (await Promise.all(photos.filter(Boolean).map(p => C.shrink(p, 900)))).filter(Boolean);
+    // Database on: the account is created on the server, then the photos are uploaded.
+    if (C.server) {
+      try {
+        await C.signupServer({
+          email: $("#email").value.trim(), password: $("#pass").value, name, dob: $("#dob").value,
+          g: val("g"), show: val("show"), look: val("look"), ints: $$("#ints input:checked").map(i => i.value), prompts: []
+        }, shrunk);
+      } catch (ex) {
+        $("#nextBtn").disabled = false;
+        if (["email_taken", "invalid_email", "weak_password"].includes(ex.code)) show(1);
+        return err(ex.message);
+      }
+      C.flash(`Welcome to eden, ${name}! Here are 50 free coins.`);
+      location.href = "index.html";
+      return;
+    }
     const ok = C.createAccount($("#email").value, await C.hash($("#pass").value), {
       name,
       dob: $("#dob").value,

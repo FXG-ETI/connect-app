@@ -1,5 +1,6 @@
 /* eden — shared front-end core: demo data, local storage, app shell and helpers.
-   Everything here is front end only; replace the demo data and storage with your API. */
+   Without a database everything stays in this browser. When api/config reports the database is on
+   (window.EDEN_CONFIG.server), accounts, likes, coins, red packets and reviews are saved on the server. */
 (() => {
   "use strict";
   const C = (window.C = {});
@@ -13,6 +14,7 @@
   });
 
   const list = k => { const v = ls.get(k, []); return Array.isArray(v) ? v : []; };
+  C.server = !!(window.EDEN_CONFIG && window.EDEN_CONFIG.server);
 
   // ---------- DOM helpers ----------
   const $ = (C.$ = (s, r = document) => r.querySelector(s));
@@ -159,7 +161,8 @@
   C.DEMO_MATCHES.forEach(i => (byId.get(i).likesYou = true));
 
   // Photo 0 is the member's main photo; the rest are scene photos matched to their interests.
-  C.photo = (m, n = 0) => n === 0 || !m.scenes?.length ? m.face : `assets/moments/${m.scenes[(n - 1) % m.scenes.length]}.jpg`;
+  // Real members (server mode) carry their own uploaded photos in photoUrls.
+  C.photo = (m, n = 0) => m.photoUrls ? m.photoUrls[n % m.photoUrls.length] || "" : n === 0 || !m.scenes?.length ? m.face : `assets/moments/${m.scenes[(n - 1) % m.scenes.length]}.jpg`;
   C.avatar = m => m.avatar || m.face || "";
 
   // ---------- Live streams (demo) ----------
@@ -412,7 +415,7 @@
     liked.add(id); ls.set("liked", [...liked]);
     if (superLike) {
       supered.add(id); ls.set("supered", [...supered]);
-      if (!m.likesYou && Math.random() < .35) { superMatched.add(id); ls.set("supermatched", [...superMatched]); }
+      if (!m.real && !m.likesYou && Math.random() < .35) { superMatched.add(id); ls.set("supermatched", [...superMatched]); }
     }
     paintBadges();
     return { match: C.isMatch(id) };
@@ -487,10 +490,11 @@
   C.gname = g => g.name.replace("{city}", C.city());
   C.gdesc = g => g.desc.replace("{city}", C.city());
   C.group = id => C.GROUPS.find(g => g.id === id);
-  C.groupMembers = g => C.members.filter(m => !C.isBlocked(m.id) && (g.ints.length ? m.ints.some(i => g.ints.includes(i)) : g.id === "newbies" ? m.joinedDays < 220 : true));
+  // Group chat history and activity are simulated with demo members only; real members are never given words they didn't write.
+  C.groupMembers = (g, withReal = false) => C.members.filter(m => (withReal || !m.real) && !C.isBlocked(m.id) && (g.ints.length ? m.ints.some(i => g.ints.includes(i)) : g.id === "newbies" ? m.joinedDays < 220 : true));
   C.groupSize = g => 280 + C.groupMembers(g).length * 41 + g.id.length * 57;
   C.groupOnline = g => Math.max(4, Math.round(C.groupSize(g) * .045));
-  C.memberGroups = m => C.GROUPS.filter(g => C.groupMembers(g).includes(m));
+  C.memberGroups = m => C.GROUPS.filter(g => C.groupMembers(g, true).includes(m));
   const joinedList = () => { const v = ls.get("groups", null); return Array.isArray(v) ? v : ["social", "newbies", "music", "food"]; };
   C.joined = () => joinedList().filter(id => C.group(id));
   C.isJoined = id => joinedList().includes(id);
@@ -517,19 +521,21 @@
     }
     return out;
   };
-  C.gmsgs = gid => {
+  const localMsgs = gid => {
     if (!gchats[gid]) {
       const g = C.group(gid);
       gchats[gid] = g ? seedGroup(g) : [];
       saveG();
-      if (g && (gid === "social" || gid === "newbies")) {
+      // Demo red packets from fictional members only exist without the database (their coins wouldn't be real).
+      if (!C.server && g && (gid === "social" || gid === "newbies")) {
         const mem = C.groupMembers(g);
         if (mem.length) C.createPacket({ gid, from: mem[gid === "social" ? 1 % mem.length : 0].id, mode: "lucky", count: 8, total: 160, greeting: gid === "social" ? "Happy Friday everyone! 🎉" : "Welcome to the city, newbies 🧧", ts: Date.now() - 35 * MIN });
       }
     }
     return gchats[gid];
   };
-  C.gpost = (gid, msg) => { C.gmsgs(gid).push({ ts: Date.now(), ...msg }); saveG(); };
+  C.gmsgs = localMsgs;
+  C.gpost = (gid, msg) => { localMsgs(gid).push({ ts: Date.now(), ...msg }); saveG(); };
   const gread = () => { const v = ls.get("gread", {}); return v && typeof v === "object" ? v : {}; };
   C.gunread = gid => { const last = gread()[gid] ?? Date.now() - 3 * HOUR; return C.gmsgs(gid).filter(m => m.from !== "me" && m.ts > last).length; };
   C.markGroupRead = gid => { const r = gread(); r[gid] = Date.now(); ls.set("gread", r); paintBadges(); };
@@ -562,6 +568,7 @@
   const savePackets = () => ls.set("packets", packets);
   C.PACKET_TTL = DAY;
   C.packet = id => packets[id];
+  C.localPacket = id => packets[id];
   const shuffle = (a, r = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   C.splitLucky = (total, count, r = Math.random) => {
     const out = [];
@@ -590,11 +597,12 @@
   };
   C.packetView = p => {
     const now = Date.now();
-    const visible = p.claims.filter(c => c.ts <= now).sort((a, b) => a.ts - b.ts);
+    // Server packets only list claims that really happened; demo packets schedule theirs ahead of time.
+    const visible = (p.server ? p.claims.slice() : p.claims.filter(c => c.ts <= now)).sort((a, b) => a.ts - b.ts);
     const mine = p.claims.find(c => c.who === "me");
     const expired = now - p.ts > C.PACKET_TTL;
     const left = p.count - visible.length;
-    const canOpen = p.from !== "me" && !mine && !expired && p.claims.length < p.splits.length;
+    const canOpen = p.from !== "me" && !mine && !expired && p.claims.length < (p.splits ? p.splits.length : p.count);
     const best = left === 0 && p.mode === "lucky" && p.count > 1 ? visible.reduce((b, c) => (!b || c.amt > b.amt ? c : b), null) : null;
     return { visible, mine, expired, left, canOpen, best, claimedAmt: visible.reduce((a, c) => a + c.amt, 0) };
   };
@@ -619,14 +627,17 @@
     }
     if (back) { savePackets(); C.addCoins(back); C.toast(`${back} unclaimed coins from your red packets came back to you`); }
   };
-  C.whoName = who => who === "me" ? "You" : who === "admin" ? C.ADMIN.name : (C.member(who)?.name || "Someone");
+  // Names and photos of real members seen in red packets and reviews (they may not be in the people list).
+  const known = new Map();
+  C.know = (id, name, photo) => { if (id !== "me" && name) known.set(+id, { name, photo: photo || "" }); };
+  C.whoName = who => who === "me" ? "You" : who === "admin" ? C.ADMIN.name : (C.member(who)?.name || known.get(+who)?.name || "Someone");
   C.whoAvatar = (who, size = 28) => {
     if (who === "me") {
       const s = C.session(), av = C.avatarOf(s);
       return `<span class="av" style="width:${size}px;height:${size}px;${av ? `background-image:url('${esc(av)}')` : ""}">${av ? "" : esc((s?.name || "?")[0])}</span>`;
     }
-    const m = C.member(who);
-    return m ? `<span class="av" style="width:${size}px;height:${size}px;background-image:url(${C.avatar(m)})"></span>` : C.handleAv("?", size);
+    const m = C.member(who), k = known.get(+who), av = m ? C.avatar(m) : k?.photo;
+    return av ? `<span class="av" style="width:${size}px;height:${size}px;background-image:url('${esc(av)}')"></span>` : C.handleAv(k?.name || "?", size);
   };
 
   // ---------- Toast & flash messages ----------
@@ -698,6 +709,226 @@
       <div class="auth-quote"><p>${quote}</p><small><span class="faces">${pool.slice(20, 24).map(m => `<span class="av" style="background-image:url(${C.avatar(m)})"></span>`).join("")}</span>${note}</small></div>`;
   };
 
+  // ---------- Server mode (database switched on) ----------
+  // The pages keep calling the same C.* functions. Here those functions read a cached copy of your
+  // account and save changes to the server, so pages still render instantly.
+  const USER_BASE = (C.USER_BASE = 1e6);   // a real member's id in the app is USER_BASE + their user id
+  C.isReal = id => +id >= USER_BASE;
+  const targetOf = id => (+id >= USER_BASE ? `u:${+id - USER_BASE}` : `d:${+id}`);
+  const idOfTarget = t => (t.startsWith("u:") ? USER_BASE + +t.slice(2) : +t.slice(2));
+
+  C.api = async (path, data, method) => {
+    const opt = { method: method || (data ? "POST" : "GET"), credentials: "same-origin", headers: { Accept: "application/json" } };
+    if (data) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(data); }
+    let res;
+    try { res = await fetch("api/" + path, opt); }
+    catch { throw Object.assign(new Error("You seem to be offline. Check your connection and try again."), { code: "offline" }); }
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(json.message || "Something went wrong. Please try again."), { status: res.status, code: json.error });
+    return json;
+  };
+
+  if (C.server) {
+    // Data that belongs to one account; cleared when a different account signs in on this browser.
+    const USER_KEYS = ["liked", "supered", "supermatched", "passed", "sl-day", "ratings", "giftlog", "follows", "gchats", "gread",
+      "support", "sread", "packets", "srv-packets", "srv-reviews", "groups", "blocked", "my-menu", "swipe-filters", "coins"];
+    const meNow = () => { const v = ls.get("me", null); return v && v.id ? v : null; };
+    const saveMe = patch => { const me = meNow(); if (me) ls.set("me", { ...me, ...patch }); };
+    const paintCoins = n => $$("[data-coins]").forEach(e => (e.textContent = n.toLocaleString()));
+    const likedBy = () => new Set((meNow()?.likedBy || []).map(u => USER_BASE + u));
+
+    // ----- Real members, merged in front of the demo members -----
+    const realMember = u => {
+      const id = USER_BASE + u.id, now = Date.now();
+      const seen = Date.parse(u.lastSeen) || now, joined = Date.parse(u.joinedAt) || now;
+      return {
+        id, uid: u.id, real: true, g: u.g || "", name: u.name, age: u.age ?? "", file: "",
+        face: u.photos[0], avatar: u.photos[0], photoUrls: u.photos, scenes: [], photos: u.photos.length,
+        online: now - seen < 5 * MIN, activeMins: Math.max(1, Math.round((now - seen) / MIN)),
+        verified: !!u.verified, joinedDays: Math.max(0, Math.floor((now - joined) / DAY)),
+        look: u.look || "", ints: u.ints || [], job: u.job || "", height: u.height || "", langs: u.langs || [],
+        drinks: u.drinks || "", exercise: u.exercise || "", sign: u.sign || "", prompts: u.prompts || [],
+        likesYou: likedBy().has(id), distSeed: (u.id * 7919 % 1000) / 1000
+      };
+    };
+    const mergePeople = people => {
+      C.members.filter(m => m.real).forEach(m => byId.delete(m.id));
+      // People without a photo can't be shown in a photo feed, so they appear once they add one.
+      const real = (Array.isArray(people) ? people : []).filter(u => u && u.id && u.name && u.photos?.length).map(realMember);
+      real.forEach(m => byId.set(m.id, m));
+      C.members = [...real, ...C.members.filter(m => !m.real)];
+    };
+    mergePeople(ls.get("people", []));
+    C.syncPeople = async () => {
+      try { const r = await C.api("people"); ls.set("people", r.people); mergePeople(r.people); } catch {}
+    };
+
+    // ----- Your account -----
+    const applyMe = me => {
+      if (ls.get("uid", null) !== me.id) { USER_KEYS.forEach(k => ls.del(k)); ls.set("uid", me.id); }
+      ls.set("me", me);
+      liked.clear(); supered.clear();
+      for (const l of me.likes || []) { const id = idOfTarget(l.target); liked.add(id); if (l.super) supered.add(id); }
+      ls.set("liked", [...liked]); ls.set("supered", [...supered]);
+      const by = likedBy();
+      C.members.forEach(m => m.real && (m.likesYou = by.has(m.id)));
+      paintCoins(me.coins);
+      paintBadges();
+    };
+    C.session = meNow;
+    C.findAccount = () => null;
+    const enter = async r => { applyMe(r.me); await C.syncPeople(); return r.me; };
+    C.loginServer = (email, password) => C.api("auth", { action: "login", email, password }).then(enter);
+    C.signupServer = async (fields, photos = []) => {
+      const { email, password, name, dob, ...profile } = fields;
+      const me = await C.api("auth", { action: "signup", email, password, name, dob, profile }).then(enter);
+      if (photos.length && !(await C.updateMe({ photos }))) C.flash("Your account is ready, but your photos didn't upload. Add them again in Edit profile.");
+      return me;
+    };
+    C.demoLogin = () => C.api("auth", { action: "demo" }).then(enter);
+    C.resetDemoProfile = () => {};
+    C.logout = async () => {
+      await C.api("auth", { action: "logout" }).catch(() => {});
+      ls.del("me");
+      C.flash("You've been logged out");
+      location.href = "index.html";
+    };
+    const upload = async src => (src && src.startsWith("data:") ? (await C.api("photo", { data: src })).url : src);
+    // Saves profile changes on the server (photos are uploaded first). Resolves to true or false.
+    C.updateMe = async patch => {
+      const p = { ...patch };
+      delete p.avatar;
+      try {
+        if (Array.isArray(p.photos)) p.photos = (await Promise.all(p.photos.map(upload))).filter(Boolean);
+        applyMe((await C.api("me", p, "PATCH")).me);
+        C.updateMe.error = "";
+        return true;
+      } catch (e) {
+        C.updateMe.error = e.message;
+        return false;
+      }
+    };
+    const refreshMe = async () => {
+      try {
+        const r = await C.api("me");
+        applyMe(r.me);
+        if (r.refunded) C.toast(`${r.refunded} unclaimed coins from your red packets came back to you`, 4000);
+        document.dispatchEvent(new CustomEvent("cx:me"));
+      } catch (e) {
+        if (e.status === 401) { ls.del("me"); C.flash("Please log in again"); location.reload(); }
+      }
+    };
+    C.refreshMe = refreshMe;
+
+    // ----- Coins -----
+    C.coins = () => meNow()?.coins ?? 0;
+    C.setCoins = n => { saveMe({ coins: n }); paintCoins(n); };
+    const fail = e => { C.toast(e.message, 3500); refreshMe(); };
+    C.buyCoins = async pack => { const r = await C.api("wallet", { action: "buy", pack }); C.setCoins(r.coins); return r.coins; };
+    // Gifts and price-list requests on Live: taken from your balance straight away, confirmed by the server.
+    C.payLive = (stream, kind, item, price) => {
+      if (!C.spend(price)) return false;
+      C.api("gifts", { stream: String(stream), kind, item, price }).then(r => C.setCoins(r.coins), fail);
+      return true;
+    };
+
+    // ----- Likes -----
+    const syncLike = (id, extra) => C.api("likes", { target: targetOf(id), ...extra }).then(r => {
+      C.setCoins(r.coins);
+      const m = C.member(id);
+      if (r.match && m && !m.likesYou) { m.likesYou = true; paintBadges(); C.toast(`It's a match with ${m.name}! Say hi in a group you share.`, 4000); }
+    }, fail);
+    const like0 = C.like, unlike0 = C.unlike, toggle0 = C.toggleLike;
+    C.like = (id, o = {}) => { const res = like0(id, o); if (C.member(id)) syncLike(id, { super: !!o.superLike }); return res; };
+    C.unlike = id => { unlike0(id); syncLike(id, { undo: true }); };
+    C.toggleLike = id => {
+      if (!C.member(id) || C.DEMO_MATCHES.includes(+id)) return toggle0(id);
+      toggle0(id);
+      syncLike(id, liked.has(+id) ? {} : { undo: true });
+    };
+    C.superLeft = () => meNow()?.freeSupersLeft ?? 0;
+    C.useFreeSuper = () => saveMe({ freeSupersLeft: Math.max(0, C.superLeft() - 1) });
+
+    // ----- Red packets between real members -----
+    const srv = new Map((ls.get("srv-packets", []) || []).map(p => [p.id, p]));
+    const saveSrv = () => ls.set("srv-packets", [...srv.values()].sort((a, b) => b.ts - a.ts).slice(0, 80));
+    const ingest = raw => {
+      const who = w => (w === "me" ? "me" : USER_BASE + Number(w));
+      const p = { ...raw, server: true, from: who(raw.from), claims: raw.claims.map(c => ({ ...c, who: who(c.who) })) };
+      C.know(p.from, raw.fromName, raw.fromPhoto);
+      p.claims.forEach(c => C.know(c.who, c.name, c.photo));
+      srv.set(p.id, p);
+      return p;
+    };
+    srv.forEach(p => { C.know(p.from, p.fromName, p.fromPhoto); p.claims.forEach(c => C.know(c.who, c.name, c.photo)); });
+    C.packet = id => srv.get(id) || C.localPacket(id);
+    C.loadPacket = async id => { const p = ingest((await C.api("packets?id=" + encodeURIComponent(id))).packet); saveSrv(); return p; };
+    C.loadGroupPackets = async gid => {
+      const r = await C.api("packets?group=" + encodeURIComponent(gid));
+      r.packets.forEach(ingest);
+      saveSrv();
+      return r.packets.length;
+    };
+    C.sendPacket = async ({ gid, mode, count, total, greeting }) => {
+      const r = await C.api("packets", { action: "create", group: gid, mode, count, total, greeting });
+      const p = ingest(r.packet);
+      saveSrv();
+      C.setCoins(r.coins);
+      return p;
+    };
+    const open0 = C.openPacket;
+    C.openPacket = async pid => {
+      if (!srv.has(pid)) return open0(pid);
+      try {
+        const r = await C.api("packets", { action: "claim", id: pid });
+        ingest(r.packet); saveSrv();
+        C.setCoins(r.coins);
+        return r.amount;
+      } catch (e) {
+        C.toast(e.message, 3500);
+        await C.loadPacket(pid).catch(() => {});
+        return 0;
+      }
+    };
+    C.settlePackets = () => {};   // the server refunds expired packets (see refreshMe)
+    C.gmsgs = gid => {
+      const own = localMsgs(gid);
+      const pk = [...srv.values()].filter(p => p.gid === gid).map(p => ({ type: "packet", pid: p.id, from: p.from, ts: p.ts }));
+      return pk.length ? [...own, ...pk].sort((a, b) => a.ts - b.ts) : own;
+    };
+
+    // ----- Reviews -----
+    const rate0 = C.rate, appReviews0 = C.appReviews;
+    C.rate = (target, stars, text = "") => {
+      const r = rate0(target, stars, text);
+      // The demo account is shared by everyone, so its reviews stay on this device.
+      if (!meNow()?.demo) C.api("reviews", { target: String(target), stars: r.stars, text: r.text }).catch(e => C.toast(e.message, 3500));
+      return r;
+    };
+    C.loadReviews = async () => {
+      const r = await C.api("reviews?target=app");
+      const mine = r.reviews.find(x => x.who === "me");
+      if (mine && !C.myRating("app")) { const all = ratings(); all.app = { stars: mine.stars, text: mine.text, ts: mine.ts }; ls.set("ratings", all); }
+      ls.set("srv-reviews", r.reviews.filter(x => x.who !== "me"));
+      return r;
+    };
+    C.appReviews = () => {
+      const real = (ls.get("srv-reviews", []) || []).map(x => {
+        const who = USER_BASE + Number(x.who);
+        C.know(who, x.name, x.photo);
+        return { who, stars: x.stars, text: x.text, ts: x.ts };
+      });
+      const base = appReviews0(), mine = base.filter(x => x.who === "me");
+      return [...mine, ...real, ...base.filter(x => x.who !== "me")];
+    };
+
+    // Bring this page up to date with the server.
+    if (meNow()) { refreshMe(); C.syncPeople(); }
+  } else {
+    C.buyCoins = async pack => { C.addCoins([100, 550, 1200, 2500, 6500, 14000][pack] || 0); return C.coins(); };
+    C.payLive = (stream, kind, item, price) => C.spend(price);
+  }
+
   // ---------- App shell ----------
   const page = document.body.dataset.page;
   function paintBadges() {
@@ -763,6 +994,12 @@
     $("[data-age-ok]", g).focus();
   }
 
+  // ---------- Page transitions ----------
+  // A quick second tap can cut a cross-page transition short; that's expected, not an error.
+  const quietVT = e => { const t = e.viewTransition; if (t) [t.ready, t.finished, t.updateCallbackDone].forEach(p => p?.catch(() => {})); };
+  addEventListener("pageswap", quietVT);
+  addEventListener("pagereveal", quietVT);
+
   // ---------- Broken images ----------
   document.addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.classList.add("img-broken"); }, true);
 
@@ -774,7 +1011,10 @@
     if (t.closest("[data-theme-btn]")) return C.flipTheme();
     if (t.closest("[data-install]")) return C.install();
     if (t.closest("[data-logout]")) return C.logout();
-    if (t.closest("[data-demo]")) { C.demoLogin(); C.flash("Signed in to the demo account"); location.reload(); return; }
+    if (t.closest("[data-demo]")) {
+      Promise.resolve(C.demoLogin()).then(() => { C.flash("Signed in to the demo account"); location.reload(); }, err => C.toast(err.message, 4000));
+      return;
+    }
     if (t.closest("[data-age-ok]")) { ls.set("18", true); $(".agegate")?.remove(); document.body.classList.remove("lock"); return; }
     const pw = t.closest("[data-pw]");
     if (pw) { const i = pw.parentElement.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; pw.setAttribute("aria-label", i.type === "password" ? "Show password" : "Hide password"); }

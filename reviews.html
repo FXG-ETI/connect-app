@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="eden">
 <title>eden · Reviews</title>
-<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d";addEventListener("pagereveal",function(e){var v=e.viewTransition;v&&[v.ready,v.finished,v.updateCallbackDone].forEach(function(p){p&&p.catch(function(){})})})</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -58,14 +58,14 @@
             <textarea class="input" id="text" maxlength="500" rows="4" placeholder="What do you like? What should we improve?">${esc(mine?.text || "")}</textarea>
             <p class="err" id="err" role="alert"></p>
             <button class="btn btn-primary btn-block" id="send" disabled>${mine ? "Update review" : "Post review"}</button>
+            ${C.server && s.demo ? `<p class="hint">You're on the shared demo account, so your review stays on this device. <a class="link" href="signup.html">Create an account</a> to post it for everyone.</p>` : ""}
           </form>` : `
           <div class="pv-card"><h3>Rate the app</h3><p class="muted">Log in to leave a review.</p><a class="btn btn-primary btn-block" href="login.html?next=reviews.html">Log in</a></div>`}
         </aside>
 
         <section class="rv-list">
           ${all.map(x => {
-            const m = x.who === "me" ? null : C.member(x.who);
-            const name = x.who === "me" ? `${s?.name || "You"} (you)` : m?.name || "Member";
+            const name = x.who === "me" ? `${s?.name || "You"} (you)` : C.whoName(x.who);
             return `
             <article class="rv-item${x.who === "me" ? " mine" : ""}">
               <div class="rv-who">
@@ -97,6 +97,10 @@
     paintStars();
   }
   render();
+  // Database on: real members' reviews (yours included) come from the server.
+  if (C.server) C.loadReviews().then(() => {
+    if (!document.activeElement?.closest("#form")) { stars = C.myRating("app")?.stars || stars; render(); }
+  }, () => {});
 })();
 </script>
 </body>

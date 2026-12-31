@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="eden">
 <title>eden · Red packet</title>
-<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d";addEventListener("pagereveal",function(e){var v=e.viewTransition;v&&[v.ready,v.finished,v.updateCallbackDone].forEach(function(p){p&&p.catch(function(){})})})</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -27,13 +27,19 @@
 <script src="assets/photos.js"></script>
 <script src="assets/connect.js"></script>
 <script>
-(() => {
+(async () => {
   const { $, esc, ic } = C;
   const app = $("#app");
   if (!C.requireAuth(app, { icon: "gift", title: "Open your <em>red packet</em>", text: "Log in to open red packets and see who got what." })) return;
   C.settlePackets();
 
-  const p = C.packet(C.param("id"));
+  const id = C.param("id") || "";
+  let p = C.packet(id);
+  // Database on: fetch the latest copy (who has opened it so far).
+  if (C.server && !C.localPacket(id)) {
+    if (!p) app.innerHTML = `<div class="gate-card"><div class="gate-ic">🧧</div><p class="muted">Loading red packet…</p></div>`;
+    p = await C.loadPacket(id).catch(() => p);
+  }
   if (!p) {
     app.innerHTML = `<div class="gate-card"><div class="gate-ic">🧧</div><h1 class="h2">Red packet <em>not found</em></h1><p>It may have been sent before your demo data was reset.</p><div class="gate-btns"><a class="btn btn-primary btn-lg" href="messages.html">Back to messages</a></div></div>`;
     return;
@@ -43,6 +49,7 @@
   let justOpened = null;
 
   function render(opening = false) {
+    p = C.packet(id) || p;
     const v = C.packetView(p);
     let state;
     if (opening) state = `<button class="rp-open spin" disabled aria-label="Opening">開</button>`;
@@ -79,16 +86,17 @@
 
     $("#open")?.addEventListener("click", () => {
       render(true);
-      setTimeout(() => { justOpened = C.openPacket(p.id); render(); }, 900);
+      setTimeout(async () => { justOpened = await C.openPacket(p.id); render(); }, 900);
     });
   }
   render();
   // Other members' claims appear as they happen.
   let seen = C.packetView(p).visible.length;
-  setInterval(() => {
-    const n = C.packetView(p).visible.length;
+  setInterval(async () => {
+    if (C.server && p.server && document.visibilityState === "visible") await C.loadPacket(id).catch(() => {});
+    const n = C.packetView(C.packet(id) || p).visible.length;
     if (n !== seen && !$(".spin")) { seen = n; render(); }
-  }, 2500);
+  }, C.server ? 4000 : 2500);
 })();
 </script>
 </body>

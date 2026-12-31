@@ -1,6 +1,6 @@
 /* eden service worker: makes the site an installable app that opens instantly and works offline.
    Bump VERSION whenever you deploy changes to the app shell. */
-const VERSION = "connect-v6";
+const VERSION = "eden-v7";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 const FONTS = "connect-fonts";
@@ -56,6 +56,17 @@ self.addEventListener("fetch", event => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+
+  // API: always live. Uploaded photos never change, so they're cached; the database switch
+  // (api/config) falls back to its last copy when offline. Everything else goes straight to the server.
+  if (url.origin === location.origin && url.pathname.startsWith("/api/")) {
+    if (url.pathname === "/api/photo") event.respondWith(caches.match(req).then(hit => hit || fresh(req, MEDIA)));
+    else if (url.pathname === "/api/config") event.respondWith(fetch(req).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(SHELL).then(c => c.put(req, copy)); }
+      return res;
+    }).catch(() => caches.match(req).then(hit => hit || new Response("", { headers: { "Content-Type": "application/javascript" } }))));
+    return;
+  }
 
   // Pages: try the network for the newest version, fall back to the cached copy, then the offline page.
   // Query strings (profile.html?id=3) share one cached page; the page reads the id itself.
