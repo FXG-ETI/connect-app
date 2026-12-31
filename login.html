@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Log in</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="login" data-shell="none">
+<main class="auth">
+  <div class="auth-art" id="art" aria-hidden="true"></div>
+  <div class="auth-main">
+    <div class="auth-top">
+      <span id="logo"></span>
+      <a href="index.html" class="textbtn">Browse first →</a>
+    </div>
+    <form class="auth-form" id="form" novalidate>
+      <h1 class="h1">Welcome <em>back.</em></h1>
+      <p class="muted">Log in to see your matches and messages.</p>
+      <div class="demo-box">
+        <div><b>Try the demo account</b><span class="muted">Email <code>demo@connect.app</code> · Password <code>demo1234</code></span></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="fill">Fill in</button>
+      </div>
+      <label class="field"><span>Email</span><input class="input" id="email" type="email" autocomplete="email" required></label>
+      <label class="field"><span>Password</span>
+        <span class="pw"><input class="input" id="pass" type="password" autocomplete="current-password" required><button type="button" class="icon-btn" data-pw aria-label="Show password" id="eye"></button></span>
+      </label>
+      <div class="row-between">
+        <label class="check" style="align-items:center"><input type="checkbox" checked> Keep me logged in</label>
+        <a href="#" class="link" id="forgot">Forgot password?</a>
+      </div>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">Log in</button>
+      <div class="or">or</div>
+      <button class="btn btn-ghost btn-lg btn-block" type="button" id="demo">Continue with the demo account</button>
+      <p class="muted center">New to connect? <a href="signup.html" class="link">Create an account</a></p>
+    </form>
+  </div>
+</main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, ic } = C;
+  const next = C.safeNext();
+  if (C.session()) { location.replace(next); return; }
+
+  $("#logo").innerHTML = C.logo();
+  $("#eye").innerHTML = ic("eye", 19);
+  $("#art").innerHTML = C.authArt("Someone nearby is <em>hoping</em> you'll say hi.", `${(2400 + C.members.length * 3).toLocaleString()} new matches in ${C.city()} this week`);
+
+  const err = t => { $("#err").textContent = t; };
+  $("#form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const email = $("#email").value.trim().toLowerCase(), pass = $("#pass").value;
+    if (!/^\S+@\S+\.\S+$/.test(email)) return err("Enter the email address you signed up with.");
+    if (!pass) return err("Enter your password.");
+
+    if (email === C.DEMO_EMAIL) {
+      if (pass !== C.DEMO_PASSWORD) return err("That password isn't right. The demo password is demo1234.");
+      C.demoLogin();
+      C.flash("Signed in to the demo account");
+      location.href = next;
+      return;
+    }
+    const acc = C.findAccount(email);
+    if (!acc) return err("We couldn't find an account with that email. Check it, or create a new account.");
+    if (acc.pass !== await C.hash(pass)) return err("That password isn't right. Try again.");
+    C.signIn(email);
+    C.flash(`Welcome back, ${acc.profile.name}`);
+    location.href = next;
+  });
+  $("#fill").onclick = () => { $("#email").value = C.DEMO_EMAIL; $("#pass").value = C.DEMO_PASSWORD; err(""); $("#form").querySelector('[type="submit"]').focus(); };
+  $("#demo").onclick = () => { C.demoLogin(); C.flash("Signed in to the demo account"); location.href = next; };
+  $("#forgot").onclick = e => { e.preventDefault(); C.toast("Password reset isn't wired up in this demo"); };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Edit profile</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="me">
+<main class="page"><div class="page-in" id="app"></div></main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, $$, esc, ic } = C;
+  const app = $("#app");
+  if (!C.requireAuth(app, { icon: "user", title: "Edit your <em>profile</em>", text: "Log in to update your photos, prompts and details." })) return;
+
+  const s = C.session();
+  const photos = [...(s.photos || (s.avatar ? [s.avatar] : []))].slice(0, 6);
+  const prompts = [0, 1, 2].map(i => s.prompts?.[i] || { q: "", a: "" });
+  const t = new Date();
+  const maxDob = new Date(t.getFullYear() - 18, t.getMonth(), t.getDate()).toISOString().slice(0, 10);
+  const choice = (name, opts, val, type = "radio") => `<div class="choice">${opts.map(o => `<label><input type="${type}" name="${name}" value="${esc(o)}"${(type === "radio" ? o === val : (val || []).includes(o)) ? " checked" : ""}><span>${esc(o)}</span></label>`).join("")}</div>`;
+
+  app.innerHTML = `
+    <a href="profile.html?id=me" class="back">${ic("back", 18)} Your profile</a>
+    <header class="ph">
+      <div><p class="eyebrow">${ic("user", 14)} Edit profile</p><h1 class="h1">Make it <em>yours.</em></h1></div>
+      <a class="btn btn-ghost btn-lg" href="profile.html?id=me">${ic("eye", 18)} Preview</a>
+    </header>
+
+    <div class="edit">
+      <nav class="edit-nav" aria-label="Profile sections">
+        <a href="#photos">Photos</a><a href="#about">About you</a><a href="#prompts">Prompts</a><a href="#interests">Interests</a>
+      </nav>
+
+      <form class="edit-main" id="form" novalidate>
+        <section class="edit-sec" id="photos">
+          <h2>Photos</h2>
+          <p class="muted">Your first photo is your main one. Tap a photo to replace it, or ✕ to remove it.</p>
+          <div class="slots" id="slots"></div>
+          <input type="file" id="file" accept="image/*" hidden>
+        </section>
+
+        <section class="edit-sec" id="about">
+          <h2>About you</h2>
+          <div class="fields">
+            <label class="field"><span>First name</span><input class="input" id="name" maxlength="30" value="${esc(s.name)}" autocomplete="given-name"></label>
+            <label class="field"><span>Date of birth</span><input class="input" id="dob" type="date" max="${maxDob}" min="1920-01-01" value="${esc(s.dob || "")}"></label>
+            <label class="field"><span>Job title</span><input class="input" id="job" maxlength="40" value="${esc(s.job || "")}" placeholder="e.g. Architect"></label>
+            <label class="field"><span>Height (cm)</span><input class="input" id="height" type="number" min="120" max="230" inputmode="numeric" value="${esc(s.height || "")}" placeholder="e.g. 172"></label>
+            <label class="field"><span>Languages</span><input class="input" id="langs" maxlength="80" value="${esc((s.langs || []).join(", "))}" placeholder="e.g. English, Spanish"></label>
+            <label class="field"><span>Star sign</span>
+              <select class="input" id="sign"><option value="">Prefer not to say</option>${C.SIGNS.map(x => `<option${x === s.sign ? " selected" : ""}>${x}</option>`).join("")}</select>
+            </label>
+          </div>
+          <div class="field"><span>Drinks</span>${choice("drinks", ["Never", "Rarely", "Socially", "Often"], s.drinks)}</div>
+          <div class="field"><span>Exercise</span>${choice("exercise", ["Rarely", "Sometimes", "Often", "Daily"], s.exercise)}</div>
+        </section>
+
+        <section class="edit-sec" id="prompts">
+          <h2>Prompts</h2>
+          <p class="muted">Pick up to three. Good answers are specific and easy to reply to.</p>
+          ${prompts.map((p, i) => `
+            <div class="prompt-edit">
+              <select class="input" data-pq="${i}" aria-label="Prompt ${i + 1}">
+                <option value="">Choose a prompt…</option>
+                ${C.PROMPT_QS.map(q => `<option${q === p.q ? " selected" : ""}>${esc(q)}</option>`).join("")}
+              </select>
+              <textarea class="input" data-pa="${i}" maxlength="150" rows="3" placeholder="Your answer" aria-label="Answer ${i + 1}">${esc(p.a)}</textarea>
+              <small class="hint" data-pc="${i}">${p.a.length} / 150</small>
+            </div>`).join("")}
+        </section>
+
+        <section class="edit-sec" id="interests">
+          <h2>Interests</h2>
+          <div class="field"><span>Looking for</span>${choice("look", C.LOOKS, s.look)}</div>
+          <div class="field"><span>Interests <span class="muted" id="intCount" style="font-weight:500"></span></span>${choice("int", C.INTERESTS, s.ints, "checkbox")}</div>
+        </section>
+
+        <p class="err" id="err" role="alert"></p>
+        <div class="savebar">
+          <span class="muted" id="status">No changes yet</span>
+          <a class="btn btn-ghost" href="profile.html?id=me">Cancel</a>
+          <button class="btn btn-primary" id="save">Save changes</button>
+        </div>
+      </form>
+    </div>`;
+
+  let dirty = false;
+  const markDirty = () => { dirty = true; $("#status").textContent = "Unsaved changes"; };
+  $("#form").addEventListener("input", markDirty);
+  $("#form").addEventListener("change", markDirty);
+  const guard = e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } };
+  addEventListener("beforeunload", guard);
+
+  // ---------- Photos ----------
+  function paintSlots() {
+    $("#slots").innerHTML = Array.from({ length: 6 }, (_, i) => {
+      const src = photos[i];
+      return `<button type="button" class="slot${src ? " filled" : ""}" data-slot="${i}" style="${src ? `background-image:url('${esc(src)}')` : ""}" aria-label="${src ? `Replace photo ${i + 1}` : "Add a photo"}">
+        ${ic("plus", 24)}${src && i === 0 ? '<span class="main-tag">Main</span>' : ""}
+        ${src ? `<span class="rm" data-rm="${i}" role="button" aria-label="Remove photo ${i + 1}">${ic("x", 14)}</span>` : ""}
+      </button>`;
+    }).join("");
+  }
+  let target = 0;
+  $("#slots").addEventListener("click", e => {
+    const rm = e.target.closest("[data-rm]");
+    if (rm) { e.stopPropagation(); photos.splice(+rm.dataset.rm, 1); paintSlots(); markDirty(); return; }
+    const slot = e.target.closest("[data-slot]");
+    if (!slot) return;
+    target = Math.min(+slot.dataset.slot, photos.length);
+    $("#file").click();
+  });
+  $("#file").addEventListener("change", e => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f || !f.type.startsWith("image/")) return;
+    const r = new FileReader();
+    r.onload = async () => { photos[target] = await C.shrink(r.result, 900); paintSlots(); markDirty(); };
+    r.readAsDataURL(f);
+  });
+  paintSlots();
+
+  // ---------- Prompts & interests ----------
+  $("#prompts").addEventListener("input", e => {
+    const i = e.target.dataset.pa;
+    if (i !== undefined) $(`[data-pc="${i}"]`).textContent = `${e.target.value.length} / 150`;
+  });
+  const paintIntCount = () => { const n = $$('input[name="int"]:checked').length; $("#intCount").textContent = `· ${n} selected (3 to 7)`; };
+  $("#interests").addEventListener("change", e => {
+    if (e.target.name !== "int") return;
+    if ($$('input[name="int"]:checked').length > 7) { e.target.checked = false; C.toast("You can pick up to 7 interests"); }
+    paintIntCount();
+  });
+  paintIntCount();
+
+  // ---------- Save ----------
+  $("#form").addEventListener("submit", e => {
+    e.preventDefault();
+    const err = msg => { $("#err").textContent = msg; $("#err").scrollIntoView({ behavior: "smooth", block: "center" }); };
+    const name = $("#name").value.trim();
+    const age = C.ageOf($("#dob").value);
+    const height = $("#height").value ? Math.round(+$("#height").value) : "";
+    const ints = $$('input[name="int"]:checked').map(i => i.value);
+    const ps = [0, 1, 2].map(i => ({ q: $(`[data-pq="${i}"]`).value, a: $(`[data-pa="${i}"]`).value.trim() }));
+
+    if (name.length < 2) return err("Enter your first name.");
+    if (age === null) return err("Enter your date of birth.");
+    if (age < 18) return err("You must be 18 or older to use connect.");
+    if (height !== "" && (height < 120 || height > 230)) return err("Height should be between 120 and 230 cm.");
+    if (ps.some(p => (p.q && !p.a) || (!p.q && p.a))) return err("Each prompt needs both a question and an answer, or leave it empty.");
+    const qs = ps.filter(p => p.q).map(p => p.q);
+    if (new Set(qs).size !== qs.length) return err("Pick a different question for each prompt.");
+    if (ints.length < 3) return err("Pick at least 3 interests.");
+
+    const ok = C.updateMe({
+      name: name.replace(/^./, c => c.toUpperCase()),
+      dob: $("#dob").value,
+      job: $("#job").value.trim(),
+      height,
+      langs: $("#langs").value.split(",").map(x => x.trim()).filter(Boolean),
+      sign: $("#sign").value,
+      drinks: $('input[name="drinks"]:checked')?.value || "",
+      exercise: $('input[name="exercise"]:checked')?.value || "",
+      prompts: ps.filter(p => p.q && p.a),
+      look: $('input[name="look"]:checked')?.value || "",
+      ints,
+      photos: photos.filter(Boolean),
+      avatar: photos[0] && photos[0] === (s.photos || [])[0] ? (s.avatar || "") : ""
+    });
+    if (!ok) return err("Couldn't save: your photos are too large for this demo's browser storage. Try fewer or smaller photos.");
+    dirty = false;
+    removeEventListener("beforeunload", guard);
+    C.flash("Profile saved");
+    location.href = "profile.html?id=me";
+  });
+
+  if (location.hash && $(location.hash)) setTimeout(() => $(location.hash).scrollIntoView(), 50);
+})();
+</script>
+</body>
+</html>

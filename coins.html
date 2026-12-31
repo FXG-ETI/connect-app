@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Coins</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="live">
+<main class="page"><div class="page-in" id="app"></div></main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, esc, ic } = C;
+  const app = $("#app");
+  if (!C.requireAuth(app, { icon: "gift", title: "Your <em>wallet</em>", text: "Log in to buy coins and send gifts to the people you watch live." })) return;
+
+  const next = C.safeNext("");
+  const back = next.startsWith("stream.html") ? next : "";
+
+  // Local pricing by city (demo prices).
+  const CUR = {
+    GBP: { fmt: n => `£${n.toFixed(2)}`, p: [.99, 4.99, 9.99, 19.99, 49.99, 99.99] },
+    USD: { fmt: n => `$${n.toFixed(2)}`, p: [.99, 4.99, 9.99, 19.99, 49.99, 99.99] },
+    CAD: { fmt: n => `CA$${n.toFixed(2)}`, p: [1.39, 6.99, 13.99, 27.99, 69.99, 139.99] },
+    AUD: { fmt: n => `A$${n.toFixed(2)}`, p: [1.49, 7.99, 15.99, 31.99, 79.99, 159.99] },
+    NGN: { fmt: n => `₦${n.toLocaleString()}`, p: [1500, 7500, 15000, 30000, 75000, 150000] }
+  };
+  const byCity = { London: "GBP", Manchester: "GBP", Birmingham: "GBP", "New York": "USD", "Los Angeles": "USD", Toronto: "CAD", Sydney: "AUD", Lagos: "NGN" };
+  const cur = CUR[byCity[C.city()] || "USD"];
+  const PACKS = [
+    { coins: 100 },
+    { coins: 550, bonus: 10 },
+    { coins: 1200, bonus: 20, tag: "Popular" },
+    { coins: 2500, bonus: 25 },
+    { coins: 6500, bonus: 30, tag: "Best value" },
+    { coins: 14000, bonus: 40 }
+  ];
+
+  function render() {
+    const log = C.giftLog();
+    app.innerHTML = `
+      ${back ? `<a href="${back}" class="back">${ic("back", 18)} Back to the stream</a>` : ""}
+      <header class="ph">
+        <div>
+          <p class="eyebrow">${C.coinIc(14)} Wallet</p>
+          <h1 class="h1">Get <em>coins</em></h1>
+        </div>
+        <div class="balance-card"><small>Your balance</small><b>${C.coinIc(30)} <span data-coins>${C.coins().toLocaleString()}</span></b></div>
+      </header>
+
+      <section class="sec">
+        <div class="packs">${PACKS.map((p, i) => `
+          <button class="pack${p.tag ? " hot" : ""}" data-pack="${i}">
+            ${p.tag ? `<span class="pack-tag">${p.tag}</span>` : ""}
+            <span class="pack-coins">${C.coinIc(26)} ${p.coins.toLocaleString()}</span>
+            <span class="pack-bonus">${p.bonus ? `+${p.bonus}% bonus` : ""}</span>
+            <span class="pack-price">${cur.fmt(cur.p[i])}</span>
+          </button>`).join("")}</div>
+        <p class="hint">Demo only: no payment is taken and coins have no real value. Connect your payment provider here.</p>
+      </section>
+
+      <section class="sec">
+        <div class="sec-h"><h2>Gifts you can send</h2></div>
+        <div class="tags">${C.GIFTS.map(g => `<span class="tag">${g.emoji}&nbsp; ${g.name} · ${g.cost}</span>`).join("")}</div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-h"><h2>Recent gifts</h2>${log.length ? `<span class="count">${log.length}</span>` : ""}</div>
+        ${log.length ? `<div class="glog">${log.slice(0, 12).map(l => {
+          const g = C.gift(l.gift), host = C.member(l.to);
+          if (!g || !host) return "";
+          return `<div><span class="g">${g.emoji}</span><span>You sent <b>${g.name}</b> to <a class="link" href="profile.html?id=${host.id}">${esc(host.name)}</a></span><time>${C.ago(l.ts)}</time></div>`;
+        }).join("")}</div>`
+        : `<p class="muted">You haven't sent any gifts yet. <a class="link" href="live.html">See who's live</a></p>`}
+      </section>
+      ${C.footer()}`;
+  }
+
+  app.addEventListener("click", e => {
+    const b = e.target.closest("[data-pack]");
+    if (!b || b.disabled) return;
+    const p = PACKS[+b.dataset.pack];
+    b.disabled = true;
+    b.querySelector(".pack-price").textContent = "Adding…";
+    setTimeout(() => {
+      C.addCoins(p.coins);
+      if (back) { C.flash(`${p.coins.toLocaleString()} coins added`); location.href = back; return; }
+      C.toast(`${p.coins.toLocaleString()} coins added to your wallet`);
+      render();
+    }, 700);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

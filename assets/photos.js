@@ -1,0 +1,2 @@
+/* Generated: photos that exist and passed review. */
+window.CX_PHOTOS = {"people": ["p01", "p02", "p03", "p04", "p06", "p07", "p08", "p09", "p10", "p12", "p13", "p15", "p16", "p17", "p18", "p19", "p20", "p21", "p23", "p24", "p25", "p26", "p28", "p29", "p31", "p34", "p35", "p36", "p37", "p39", "p40", "p41", "p43", "p46", "p48"], "scenes": ["books", "brunch", "coffee", "cooking", "festival", "gallery", "golden", "hiking", "music", "running", "travel", "wine"]};

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Messages</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="messages">
+<main class="page page-chat" id="app"></main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, esc, ic } = C;
+  const app = $("#app");
+  const s = C.session();
+
+  if (!s) {
+    app.classList.remove("page-chat");
+    app.innerHTML = `<div class="page-in" id="gate"></div>`;
+    C.requireAuth($("#gate"), { icon: "chat", title: "Your <em>groups</em>", text: "Log in to chat in groups with people near you, and to message our admin team privately." });
+    return;
+  }
+  C.settlePackets();
+
+  const gid = C.param("g");
+  const isAdmin = C.param("c") === "admins";
+  const g = gid ? C.group(gid) : null;
+  const joined = g ? C.isJoined(g.id) : false;
+  const active = isAdmin || !!g;
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const pageHere = isAdmin ? "messages.html?c=admins" : g ? `messages.html?g=${g.id}` : "messages.html";
+  document.title = isAdmin ? "Admins · connect" : g ? `${C.gname(g)} · connect` : "Messages · connect";
+
+  const adminAv = (size = 54) => `<span class="av av-admin" style="width:${size}px;height:${size}px">${C.mark(Math.round(size * .55))}</span>`;
+  const groupAv = (gr, size = 54) => `<span class="av av-group" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .46)}px">${gr.icon}</span>`;
+
+  app.innerHTML = `
+    <div class="chat${active ? " has-active" : ""}">
+      <div class="chat-list">
+        <div class="cl-head">
+          <div class="cl-title"><h1 class="h3">Messages</h1><a class="btn btn-ghost btn-sm" href="groups.html">${ic("plus", 15)} Groups</a></div>
+          <label class="search sm">${ic("search", 17)}<input id="cq" type="search" placeholder="Search your groups" autocomplete="off" aria-label="Search groups"></label>
+        </div>
+        <div class="cl-items" id="items"></div>
+      </div>
+      <section class="chat-thread" id="thread" aria-label="Conversation"></section>
+    </div>`;
+
+  // ---------- Sidebar ----------
+  const lastLine = id => {
+    const all = C.gmsgs(id), last = all[all.length - 1];
+    if (!last) return { text: "No messages yet", ts: 0 };
+    if (last.type === "packet") return { text: `🧧 ${C.whoName(last.from)} sent a red packet`, ts: last.ts };
+    return { text: `${C.whoName(last.from)}: ${last.text}`, ts: last.ts };
+  };
+  function renderList() {
+    const q = $("#cq").value.trim().toLowerCase();
+    const groups = C.joined().map(C.group).filter(x => x && (!q || C.gname(x).toLowerCase().includes(q)))
+      .map(x => ({ x, last: lastLine(x.id), unread: C.gunread(x.id) }))
+      .sort((a, b) => b.last.ts - a.last.ts);
+    const sup = C.support(), supLast = sup[sup.length - 1], supUnread = C.supportUnread();
+    const matches = C.matches().sort((a, b) => C.matchedAt(b) - C.matchedAt(a));
+    $("#items").innerHTML = `
+      ${matches.length && !q ? `
+        <div class="cl-sec">Your matches · ${matches.length}</div>
+        <div class="cl-new">${matches.map(m => `
+          <a href="profile.html?id=${m.id}" title="${esc(m.name)}: say hi in a group you share">
+            <span class="av${m.online ? " online" : ""}" style="background-image:url(${C.avatar(m)})"></span>${esc(m.name)}
+          </a>`).join("")}</div>` : ""}
+      <div class="cl-sec">Private</div>
+      <a class="cl-item${isAdmin ? " on" : ""}${supUnread ? " unread" : ""}" href="messages.html?c=admins">
+        ${adminAv()}
+        <span class="cl-main">
+          <span class="cl-top"><b>${C.ADMIN.name} ${C.vb(14)}</b><time>${C.listTime(supLast.ts)}</time></span>
+          <span class="cl-prev">${supLast.from === "me" ? "You: " : ""}${esc(supLast.text)}</span>
+        </span>
+        ${supUnread ? `<span class="ud-n">${supUnread}</span>` : ""}
+      </a>
+      <div class="cl-sec">Your groups</div>
+      ${groups.length ? groups.map(({ x, last, unread }) => `
+        <a class="cl-item${g?.id === x.id ? " on" : ""}${unread ? " unread" : ""}" href="messages.html?g=${x.id}">
+          ${groupAv(x)}
+          <span class="cl-main">
+            <span class="cl-top"><b>${esc(C.gname(x))}</b><time>${last.ts ? C.listTime(last.ts) : ""}</time></span>
+            <span class="cl-prev">${esc(last.text)}</span>
+          </span>
+          ${unread ? `<span class="ud-n">${unread > 99 ? "99+" : unread}</span>` : ""}
+        </a>`).join("") : `<p class="cl-none">${q ? "No groups with that name." : `You haven't joined any groups yet. <a class="link" href="groups.html">Find groups</a>`}</p>`}
+      <p class="cl-foot">${ic("shield", 14)}<span>Personal messages between members are off. Chat in groups, or message the admins privately.</span></p>`;
+  }
+  $("#cq").addEventListener("input", renderList);
+
+  const thread = $("#thread");
+  if (!active) {
+    thread.innerHTML = `
+      <div class="ct-empty"><div>
+        <div class="gate-ic">${ic("users", 28)}</div>
+        <h2 class="h2">Meet people in <em>groups</em></h2>
+        <p>Pick a group to join the conversation, or message our admin team privately.</p>
+        <a class="btn btn-primary" href="groups.html">Browse groups</a>
+      </div></div>`;
+    renderList();
+    return;
+  }
+
+  // ---------- Thread ----------
+  const header = isAdmin
+    ? `<span class="ct-who">${adminAv(44)}<span><b>${C.ADMIN.name} ${C.vb(15)}</b><small class="on">${C.ADMIN.sub}</small></span></span>`
+    : `<span class="ct-who">${groupAv(g, 44)}<span><b>${esc(C.gname(g))}</b><small>${C.groupSize(g).toLocaleString()} members · <span class="on-txt">${C.groupOnline(g)} online</span></small></span></span>`;
+  const canPost = isAdmin || joined;
+  thread.innerHTML = `
+    <header class="ct-head">
+      <a href="messages.html" class="icon-btn ct-back" aria-label="All conversations">${ic("back", 22)}</a>
+      ${header}
+      ${!isAdmin && joined ? `<button class="btn btn-ghost btn-sm" id="leave">Leave</button>` : ""}
+    </header>
+    <div class="ct-body" id="body" aria-live="polite"></div>
+    ${canPost ? `
+    <form class="ct-compose" id="compose">
+      ${isAdmin ? "" : `<a class="rp-btn" href="redpacket.html?g=${g.id}" aria-label="Send a red packet" title="Send a red packet">🧧</a>`}
+      <textarea id="ta" rows="1" placeholder="${isAdmin ? "Message the admin team privately…" : `Message ${esc(C.gname(g))}…`}" aria-label="Message"></textarea>
+      <button class="send" id="sendBtn" aria-label="Send" disabled>${ic("send", 20)}</button>
+    </form>` : `
+    <div class="ct-join"><div><b>${esc(C.gname(g))}</b><span>${esc(C.gdesc(g))}</span></div><button class="btn btn-accent" id="joinBtn">Join group</button></div>`}`;
+
+  const body = $("#body");
+  const intro = isAdmin
+    ? `<div class="ct-intro">${adminAv(84)}<h3 class="h3">Private chat with <em>the admins</em></h3>
+        <p class="safety-note">${ic("shield", 16)}<span>Only the connect team can read this chat. Tell us about anything that worries you, report someone, or ask for help with your account.</span></p></div>`
+    : `<div class="ct-intro">${groupAv(g, 84)}<h3 class="h3">${esc(C.gname(g))}</h3><p>${esc(C.gdesc(g))}</p>
+        <p class="safety-note">${ic("shield", 16)}<span>Group rules: be kind, keep it public, and never ask anyone for money. Personal messages are off, so message the <a class="link" href="messages.html?c=admins">admins</a> if anything feels wrong.</span></p></div>`;
+
+  // Messages, red packets, and "opened your red packet" notes that appear as claims happen.
+  const events = () => {
+    if (isAdmin) return C.support().slice();
+    const list = C.gmsgs(g.id).slice();
+    for (const m of C.gmsgs(g.id)) {
+      if (m.type !== "packet") continue;
+      const p = C.packet(m.pid);
+      if (!p) continue;
+      const v = C.packetView(p);
+      if (p.from === "me") v.visible.filter(c => c.who !== "me").forEach(c => list.push({ type: "note", ts: c.ts, html: `${esc(C.whoName(c.who))} opened your <a href="packet.html?id=${p.id}">red packet</a>` }));
+      if (v.mine) list.push({ type: "note", ts: v.mine.ts, html: `You opened ${esc(C.whoName(p.from))}'s <a href="packet.html?id=${p.id}">red packet</a>` });
+    }
+    return list.sort((a, b) => a.ts - b.ts);
+  };
+  const packetBubble = m => {
+    const p = C.packet(m.pid);
+    if (!p) return "";
+    const v = C.packetView(p);
+    const state = v.mine ? `Opened · you got ${v.mine.amt} coins` : v.expired ? "Expired" : p.from === "me" ? `${v.visible.length} of ${p.count} opened` : v.canOpen ? "Tap to open" : "All opened";
+    const faded = v.mine || v.expired || (!v.canOpen && p.from !== "me");
+    return `
+      <a class="rp${faded ? " opened" : ""}" href="packet.html?id=${p.id}">
+        <span class="rp-main"><span class="rp-seal">🧧</span><span><b>${esc(p.greeting)}</b><small>${state}</small></span></span>
+        <span class="rp-foot">connect red packet</span>
+      </a>`;
+  };
+  let shownCount = 0;
+  function paint(typingWho = null, freshFrom = Infinity) {
+    const ev = events();
+    let html = intro, lastDay = "", lastFrom = null;
+    ev.forEach((m, i) => {
+      const d = C.dayLabel(m.ts);
+      if (d !== lastDay) { html += `<div class="day">${d}</div>`; lastDay = d; lastFrom = null; }
+      const fresh = i >= freshFrom ? " fresh" : "";
+      if (m.type === "note") { html += `<div class="note${fresh}"><span>🧧</span><span>${m.html}</span></div>`; lastFrom = null; return; }
+      const first = m.from !== lastFrom;
+      const content = m.type === "packet" ? packetBubble(m) : `<div class="bub">${esc(m.text)}</div>`;
+      if (m.from === "me") html += `<div class="gm me${first ? " gap" : ""}${fresh}">${content}</div>`;
+      else {
+        const name = first ? `<span class="gm-name">${m.from === "admin" ? `${C.ADMIN.name} <em>Admin</em>` : `<a href="profile.html?id=${m.from}">${esc(C.whoName(m.from))}</a>`}</span>` : "";
+        const av = first ? (m.from === "admin" ? adminAv(32) : `<a href="profile.html?id=${m.from}" tabindex="-1">${C.whoAvatar(m.from, 32)}</a>`) : `<span class="gm-sp"></span>`;
+        html += `<div class="gm them${first ? " gap" : ""}${fresh}">${av}<div class="gm-col">${name}${content}</div></div>`;
+      }
+      lastFrom = m.from;
+    });
+    if (typingWho !== null) html += `<div class="typing-line">${esc(C.whoName(typingWho))} is typing<span class="dots"><i></i><i></i><i></i></span></div>`;
+    body.innerHTML = html;
+    body.scrollTop = body.scrollHeight;
+    shownCount = ev.length;
+  }
+
+  // ---------- Composer ----------
+  const ta = $("#ta"), sendBtn = $("#sendBtn");
+  const autosize = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 150) + "px"; sendBtn.disabled = !ta.value.trim(); };
+  let replyTimer;
+  if (ta) {
+    ta.addEventListener("input", autosize);
+    ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#sendBtn").click(); } });
+    $("#compose").addEventListener("submit", e => {
+      e.preventDefault();
+      const text = ta.value.trim();
+      if (!text) return;
+      const n = events().length;
+      isAdmin ? C.supportPost({ from: "me", text }) : C.gpost(g.id, { from: "me", text });
+      ta.value = ""; autosize();
+      paint(null, n); renderList();
+      clearTimeout(replyTimer);
+      // Demo only: the admins or a group member reply.
+      if (isAdmin) {
+        replyTimer = setTimeout(() => {
+          paint("admin");
+          replyTimer = setTimeout(() => {
+            const k = events().length;
+            C.supportPost({ from: "admin", text: pick([`Thanks ${s.name}, we've got your message. An admin is looking into it now.`, `Thanks for letting us know, ${s.name}. We'll get back to you here shortly.`, "Got it. If you're ever in danger, contact local emergency services first, then let us know here."]) });
+            C.markSupportRead(); paint(null, k); renderList();
+          }, 2200);
+        }, 1200);
+      } else if (Math.random() < .55) {
+        const mem = C.groupMembers(g);
+        if (!mem.length) return;
+        const who = pick(mem).id;
+        replyTimer = setTimeout(() => {
+          paint(who);
+          replyTimer = setTimeout(() => {
+            const k = events().length;
+            C.gpost(g.id, { from: who, text: `@${s.name} ${pick(["haha yes", "agreed!", "see you there 🙌", "welcome!", "good shout", "ooh tell me more"])}` });
+            C.markGroupRead(g.id); paint(null, k); renderList();
+          }, 1800 + Math.random() * 1500);
+        }, 1000);
+      }
+    });
+  }
+
+  $("#joinBtn")?.addEventListener("click", () => { C.join(g.id); C.flash(`You joined ${C.gname(g)}`); location.href = pageHere; });
+  const lb = $("#leave");
+  lb?.addEventListener("click", () => {
+    if (!lb.dataset.armed) { lb.dataset.armed = "1"; lb.textContent = "Tap to confirm"; setTimeout(() => { delete lb.dataset.armed; lb.textContent = "Leave"; }, 3000); return; }
+    C.leave(g.id); C.flash(`You left ${C.gname(g)}`); location.href = "messages.html";
+  });
+
+  // ---------- Demo group activity (replace with your realtime feed) ----------
+  if (!isAdmin) {
+    const mem = C.groupMembers(g);
+    const tick = () => {
+      if (mem.length && document.visibilityState === "visible") {
+        const r = Math.random(), who = pick(mem).id;
+        if (r < .07) C.createPacket({ gid: g.id, from: who, mode: "lucky", count: 4 + Math.floor(Math.random() * 7), total: 40 + Math.floor(Math.random() * 260), greeting: pick(["Happy Friday! 🎉", "For the group chat legends 🧧", "Thanks for the recs, everyone!", "Good luck this week 🍀", "Drinks are on me (sort of) 🥂"]) });
+        else if (r < .55) C.gpost(g.id, { from: who, text: (Math.random() < .3 ? pick(C.CHAT_REACTIONS) : pick(C.GROUP_LINES[g.id])).replace("{city}", C.city()) });
+      }
+      setTimeout(tick, 7000 + Math.random() * 9000);
+    };
+    setTimeout(tick, 5000);
+    // New messages and red packet claims appear as they happen.
+    setInterval(() => {
+      if (events().length === shownCount) return;
+      const k = shownCount;
+      if (joined) C.markGroupRead(g.id);
+      paint(null, k); renderList();
+    }, 2500);
+  }
+
+  isAdmin ? C.markSupportRead() : joined && C.markGroupRead(g.id);
+  renderList();
+  paint();
+  if (ta && matchMedia("(min-width: 901px)").matches) ta.focus();
+})();
+</script>
+</body>
+</html>

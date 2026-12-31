@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Create your account</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="signup" data-shell="none">
+<main class="auth">
+  <div class="auth-art" id="art" aria-hidden="true"></div>
+  <div class="auth-main">
+    <div class="auth-top">
+      <span id="logo"></span>
+      <span class="muted" style="font-size:14px">Have an account? <a href="login.html" class="link">Log in</a></span>
+    </div>
+
+    <form class="auth-form" id="form" novalidate>
+      <div class="progress" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+      <p class="step-of" id="stepOf">Step 1 of 4</p>
+
+      <section class="step" data-step="1">
+        <h1 class="h1">Let's get you <em>started.</em></h1>
+        <label class="field"><span>Email</span><input class="input" id="email" type="email" autocomplete="email"></label>
+        <label class="field"><span>Password</span>
+          <span class="pw"><input class="input" id="pass" type="password" autocomplete="new-password"><button type="button" class="icon-btn" data-pw aria-label="Show password" id="eye"></button></span>
+        </label>
+        <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+        <p class="hint" id="meterTxt">Use 8 or more characters with a mix of letters, numbers and symbols.</p>
+        <label class="check"><input type="checkbox" id="terms"> I agree to the Terms, Privacy Policy and Community Rules.</label>
+      </section>
+
+      <section class="step" data-step="2" hidden>
+        <h1 class="h1">A little about <em>you.</em></h1>
+        <label class="field"><span>First name</span><input class="input" id="name" type="text" autocomplete="given-name" maxlength="30"></label>
+        <label class="field"><span>Date of birth</span><input class="input" id="dob" type="date" autocomplete="bday"></label>
+        <p class="hint" style="margin-top:-8px">You must be 18 or older. Only your age is shown on your profile.</p>
+        <div class="field"><span>I am</span>
+          <div class="choice" role="radiogroup">
+            <label><input type="radio" name="g" value="w"><span>A woman</span></label>
+            <label><input type="radio" name="g" value="m"><span>A man</span></label>
+            <label><input type="radio" name="g" value="nb"><span>Non-binary</span></label>
+          </div>
+        </div>
+        <div class="field"><span>Show me</span>
+          <div class="choice" role="radiogroup">
+            <label><input type="radio" name="show" value="w"><span>Women</span></label>
+            <label><input type="radio" name="show" value="m"><span>Men</span></label>
+            <label><input type="radio" name="show" value=""><span>Everyone</span></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="step" data-step="3" hidden>
+        <h1 class="h1">Add your best <em>photos.</em></h1>
+        <p class="muted">Clear photos of your face work best. Your first photo is your main one, and you'll confirm it's you with a quick selfie check later.</p>
+        <div class="slots" id="slots"></div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <p class="hint" id="photoHint">Photos stay in your browser in this demo. Nothing is uploaded.</p>
+      </section>
+
+      <section class="step" data-step="4" hidden>
+        <h1 class="h1">What are you <em>into?</em></h1>
+        <div class="field"><span>Looking for</span>
+          <div class="choice" id="looks"></div>
+        </div>
+        <div class="field"><span>Interests <span class="muted" id="intCount" style="font-weight:500">· pick 3 to 7</span></span>
+          <div class="choice" id="ints"></div>
+        </div>
+      </section>
+
+      <p class="err" id="err" role="alert"></p>
+      <div class="step-btns">
+        <button type="button" class="btn btn-ghost btn-lg" id="backBtn" hidden>Back</button>
+        <button type="submit" class="btn btn-primary btn-lg" id="nextBtn">Continue</button>
+      </div>
+    </form>
+  </div>
+</main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, $$, esc, ic } = C;
+  if (C.session()) { location.replace("index.html"); return; }
+
+  $("#logo").innerHTML = C.logo();
+  $("#eye").innerHTML = ic("eye", 19);
+  $("#art").innerHTML = C.authArt("Good things start with <em>hello.</em>", `Join thousands of verified people in ${C.city()}`);
+
+  const N = 4;
+  let step = 1;
+  const photos = [];
+
+  // ---------- Step 1: password strength ----------
+  $("#pass").addEventListener("input", e => {
+    const v = e.target.value;
+    const score = [v.length >= 8, /\d/.test(v), /[A-Z]/.test(v) && /[a-z]/.test(v), /[^A-Za-z0-9]/.test(v), v.length >= 12].filter(Boolean).length;
+    const [w, col, txt] = !v ? [0, "", "Use 8 or more characters with a mix of letters, numbers and symbols."]
+      : score <= 1 ? [25, "var(--accent)", "Weak password"]
+      : score <= 3 ? [60, "#f5a524", "Getting there"]
+      : [100, "var(--on)", "Strong password"];
+    $("#meter").style.width = w + "%";
+    $("#meter").style.background = col;
+    $("#meterTxt").textContent = txt;
+  });
+
+  // ---------- Step 2: date of birth limit ----------
+  const t = new Date();
+  $("#dob").max = new Date(t.getFullYear() - 18, t.getMonth(), t.getDate()).toISOString().slice(0, 10);
+  $("#dob").min = "1920-01-01";
+
+  // ---------- Step 3: photos (kept in memory only) ----------
+  function paintSlots() {
+    $("#slots").innerHTML = Array.from({ length: 6 }, (_, i) => {
+      const src = photos[i];
+      return `<button type="button" class="slot${src ? " filled" : ""}" data-slot="${i}" style="${src ? `background-image:url(${src})` : ""}" aria-label="${src ? `Replace photo ${i + 1}` : `Add photo ${i + 1}`}">
+        ${ic("plus", 24)}${src && i === 0 ? '<span class="main-tag">Main</span>' : ""}
+        ${src ? `<span class="rm" data-rm="${i}" aria-label="Remove photo">${ic("x", 14)}</span>` : ""}
+      </button>`;
+    }).join("");
+  }
+  let target = 0;
+  $("#slots").addEventListener("click", e => {
+    const rm = e.target.closest("[data-rm]");
+    if (rm) { e.stopPropagation(); photos.splice(+rm.dataset.rm, 1); paintSlots(); return; }
+    const slot = e.target.closest("[data-slot]");
+    if (!slot) return;
+    target = Math.min(+slot.dataset.slot, photos.length);
+    $("#file").click();
+  });
+  $("#file").addEventListener("change", e => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f || !f.type.startsWith("image/")) return;
+    const r = new FileReader();
+    r.onload = () => { photos[target] = r.result; paintSlots(); };
+    r.readAsDataURL(f);
+  });
+  paintSlots();
+
+  // ---------- Step 4: interests ----------
+  $("#looks").innerHTML = C.LOOKS.map(l => `<label><input type="radio" name="look" value="${esc(l)}"><span>${esc(l)}</span></label>`).join("");
+  $("#ints").innerHTML = C.INTERESTS.map(i => `<label><input type="checkbox" name="int" value="${esc(i)}"><span>${esc(i)}</span></label>`).join("");
+  $("#ints").addEventListener("change", e => {
+    const on = $$("#ints input:checked");
+    if (on.length > 7) { e.target.checked = false; C.toast("You can pick up to 7 interests"); return; }
+    $("#intCount").textContent = on.length ? `· ${on.length} selected` : "· pick 3 to 7";
+  });
+
+  // ---------- Step flow ----------
+  const err = msg => { $("#err").textContent = msg; return false; };
+  const val = name => $(`input[name="${name}"]:checked`)?.value;
+  const ageFrom = v => {
+    const d = new Date(v + "T00:00");
+    if (isNaN(d)) return NaN;
+    let a = t.getFullYear() - d.getFullYear();
+    if (t < new Date(t.getFullYear(), d.getMonth(), d.getDate())) a--;
+    return a;
+  };
+  const checks = {
+    1: () => !/^\S+@\S+\.\S+$/.test($("#email").value.trim()) ? err("Enter a valid email address.")
+      : $("#email").value.trim().toLowerCase() === C.DEMO_EMAIL ? err("That's the demo account. Log in with it instead, or use your own email.")
+      : C.findAccount($("#email").value) ? err("An account with this email already exists. Log in instead.")
+      : $("#pass").value.length < 8 ? err("Your password needs at least 8 characters.")
+      : !$("#terms").checked ? err("Please accept the Terms to continue.") : true,
+    2: () => {
+      if ($("#name").value.trim().length < 2) return err("Enter your first name.");
+      const a = ageFrom($("#dob").value);
+      if (isNaN(a)) return err("Enter your date of birth.");
+      if (a < 18) return err("You must be 18 or older to join connect.");
+      if (a > 100) return err("Please check your date of birth.");
+      if (!val("g")) return err("Tell us how you identify.");
+      if (val("show") === undefined) return err("Choose who you'd like to see.");
+      return true;
+    },
+    3: () => true,
+    4: () => !val("look") ? err("Choose what you're looking for.")
+      : $$("#ints input:checked").length < 3 ? err("Pick at least 3 interests.") : true
+  };
+
+  function show(n) {
+    step = n;
+    $$("[data-step]").forEach(s => (s.hidden = +s.dataset.step !== n));
+    $$(".progress i").forEach((i, k) => i.classList.toggle("on", k < n));
+    $("#stepOf").textContent = `Step ${n} of ${N}`;
+    $("#backBtn").hidden = n === 1;
+    $("#nextBtn").textContent = n === N ? "Create my profile" : n === 3 && !photos.length ? "Skip for now" : "Continue";
+    err("");
+    $(`[data-step="${n}"] .input`)?.focus();
+  }
+  $("#slots").addEventListener("click", () => setTimeout(() => step === 3 && ($("#nextBtn").textContent = "Continue"), 0));
+  $("#file").addEventListener("change", () => setTimeout(() => step === 3 && ($("#nextBtn").textContent = "Continue"), 300));
+
+  $("#form").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!checks[step]()) return;
+    if (step < N) return show(step + 1);
+    $("#nextBtn").disabled = true;
+    const name = $("#name").value.trim().replace(/^./, c => c.toUpperCase());
+    // Photos are resized so the whole profile fits in this demo's browser storage.
+    const shrunk = (await Promise.all(photos.filter(Boolean).map(p => C.shrink(p, 900)))).filter(Boolean);
+    const ok = C.createAccount($("#email").value, await C.hash($("#pass").value), {
+      name,
+      dob: $("#dob").value,
+      g: val("g"),
+      show: val("show"),
+      look: val("look"),
+      ints: $$("#ints input:checked").map(i => i.value),
+      photos: shrunk,
+      prompts: [],
+      verified: false
+    });
+    if (!ok) {
+      $("#nextBtn").disabled = false;
+      return err("Couldn't create your account: the photos are too large for this demo's storage. Go back and try fewer photos.");
+    }
+    if (C.coins() === 0) C.setCoins(50);
+    C.flash(`Welcome to connect, ${name}! Here are 50 free coins.`);
+    location.href = "index.html";
+  });
+  $("#backBtn").onclick = () => show(step - 1);
+})();
+</script>
+</body>
+</html>

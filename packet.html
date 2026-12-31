@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Red packet</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="messages">
+<main class="page"><div class="page-in" id="app"></div></main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, esc, ic } = C;
+  const app = $("#app");
+  if (!C.requireAuth(app, { icon: "gift", title: "Open your <em>red packet</em>", text: "Log in to open red packets and see who got what." })) return;
+  C.settlePackets();
+
+  const p = C.packet(C.param("id"));
+  if (!p) {
+    app.innerHTML = `<div class="gate-card"><div class="gate-ic">🧧</div><h1 class="h2">Red packet <em>not found</em></h1><p>It may have been sent before your demo data was reset.</p><div class="gate-btns"><a class="btn btn-primary btn-lg" href="messages.html">Back to messages</a></div></div>`;
+    return;
+  }
+  const g = C.group(p.gid);
+  const sender = C.whoName(p.from);
+  let justOpened = null;
+
+  function render(opening = false) {
+    const v = C.packetView(p);
+    let state;
+    if (opening) state = `<button class="rp-open spin" disabled aria-label="Opening">開</button>`;
+    else if (v.canOpen) state = `<button class="rp-open" id="open" aria-label="Open red packet">開<small>Open</small></button>`;
+    else if (v.mine) state = `<div class="rp-got${justOpened ? " pop-in" : ""}"><span>You got</span><b>${C.coinIc(30)} ${v.mine.amt}</b><a class="link" href="coins.html">Added to your wallet · ${C.coins().toLocaleString()} coins</a></div>`;
+    else if (p.from === "me") state = `<div class="rp-got"><span>You sent</span><b>${C.coinIc(30)} ${p.total}</b><small>${p.mode === "lucky" ? "Lucky" : "Equal"} · ${p.count} packet${p.count === 1 ? "" : "s"}</small></div>`;
+    else state = `<div class="rp-got muted-state"><b class="small">${v.expired ? "This red packet has expired" : "Too late!"}</b><small>${v.expired ? "Unclaimed coins went back to the sender." : "Every packet has already been opened."}</small></div>`;
+
+    const status = v.expired && v.left > 0
+      ? `Expired · ${v.visible.length} of ${p.count} opened`
+      : v.left === 0 ? `All ${p.count} opened${v.visible.length > 1 ? ` in ${C.ago(Date.now() - (v.visible[v.visible.length - 1].ts - p.ts)).replace(" ago", "")}` : ""}`
+      : `${v.visible.length} of ${p.count} opened · ${v.claimedAmt} of ${p.total} coins`;
+
+    app.innerHTML = `
+      <a href="${g ? `messages.html?g=${g.id}` : "messages.html"}" class="back">${ic("back", 18)} ${g ? esc(C.gname(g)) : "Messages"}</a>
+      <div class="rp-env">
+        <div class="rp-env-top">
+          ${C.whoAvatar(p.from, 56)}
+          <h1>${p.from === "me" ? "Your red packet" : `${esc(sender)}'s red packet`}</h1>
+          <p>${esc(p.greeting)}</p>
+        </div>
+        <div class="rp-env-mid">${state}</div>
+        <div class="rp-claims">
+          <div class="rp-claims-h"><span>${status}</span><span class="muted">${p.mode === "lucky" ? "Lucky" : "Equal"}</span></div>
+          ${v.visible.length ? v.visible.map(c => `
+            <div class="rp-claim${c.who === "me" ? " me" : ""}">
+              ${c.who === "me" ? C.whoAvatar("me", 40) : `<a href="profile.html?id=${c.who}" tabindex="-1">${C.whoAvatar(c.who, 40)}</a>`}
+              <div><b>${c.who === "me" ? "You" : `<a href="profile.html?id=${c.who}">${esc(C.whoName(c.who))}</a>`}</b><small>${C.clock(c.ts)}</small></div>
+              <span class="amt">${c.amt} coins${v.best && v.best === c ? '<em>👑 Best luck</em>' : ""}</span>
+            </div>`).join("") : `<p class="muted center" style="padding:18px 0">No one has opened it yet.</p>`}
+        </div>
+      </div>
+      ${C.footer()}`;
+
+    $("#open")?.addEventListener("click", () => {
+      render(true);
+      setTimeout(() => { justOpened = C.openPacket(p.id); render(); }, 900);
+    });
+  }
+  render();
+  // Other members' claims appear as they happen.
+  let seen = C.packetView(p).visible.length;
+  setInterval(() => {
+    const n = C.packetView(p).visible.length;
+    if (n !== seen && !$(".spin")) { seen = n; render(); }
+  }, 2500);
+})();
+</script>
+</body>
+</html>

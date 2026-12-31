@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Gallery</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="profile">
+<script>(function(){if(new URLSearchParams(location.search).get("id")==="me")document.body.dataset.page="me";})();</script>
+<main class="page page-gal"><div class="gv" id="app"></div></main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, $$, esc, ic } = C;
+  const app = $("#app");
+  const idParam = C.param("id");
+  const isMe = idParam === "me";
+  if (isMe && !C.session()) { app.className = "page-in"; C.requireAuth(app, { icon: "user", title: "Your <em>gallery</em>", text: "Log in to see and manage your photos." }); return; }
+  const m = isMe ? C.meAsMember() : C.member(idParam);
+  if (!m || (!isMe && C.isBlocked(m.id))) { location.replace("index.html"); return; }
+
+  const photos = isMe ? m.photoUrls : Array.from({ length: m.photos }, (_, n) => C.photo(m, n, 1080));
+  const back = isMe ? "profile.html?id=me" : `profile.html?id=${m.id}`;
+  let i = Math.max(0, Math.min(photos.length - 1, +(C.param("i") || 0)));
+  document.title = `${isMe ? "Your" : `${m.name}'s`} gallery · connect`;
+
+  if (!photos.length) {
+    app.className = "page-in";
+    app.innerHTML = `<div class="gate-card"><div class="gate-ic">${ic("plus", 28)}</div><h1 class="h2">No photos <em>yet</em></h1><p>Add a few photos so people can see who you are.</p><div class="gate-btns"><a class="btn btn-primary btn-lg" href="edit-profile.html#photos">Add photos</a><a class="btn btn-ghost btn-lg" href="${back}">Back</a></div></div>`;
+    return;
+  }
+
+  app.innerHTML = `
+    <header class="gv-top">
+      <a class="gv-back" href="${back}">${ic("back", 20)}<span class="av" style="width:34px;height:34px;background-image:url('${esc(isMe ? C.avatarOf(C.session()) : C.avatar(m))}')"></span><span><b>${esc(isMe ? "Your gallery" : m.name)}</b><small id="pos"></small></span></a>
+      <div class="gv-acts">
+        ${isMe ? `<a class="btn btn-ghost btn-sm gv-btn" href="edit-profile.html#photos">${ic("plus", 16)} Manage photos</a>` : `<button class="tt-icon" data-like="${m.id}" aria-label="Like ${esc(m.name)}" title="Like">${ic("heart", 20)}</button>`}
+      </div>
+    </header>
+    <div class="gv-stage" id="stage">
+      <img class="gv-img" id="img" alt="">
+      ${photos.length > 1 ? `<button class="gv-nav prev" data-step="-1" aria-label="Previous photo">${ic("back", 26)}</button><button class="gv-nav next" data-step="1" aria-label="Next photo">${ic("next", 26)}</button>` : ""}
+    </div>
+    <div class="gv-thumbs" id="thumbs">${photos.map((p, k) => `<button data-i="${k}" style="background-image:url('${esc(p)}')" aria-label="Photo ${k + 1}"></button>`).join("")}</div>`;
+
+  const img = $("#img");
+  function show(k, push = true) {
+    i = (k + photos.length) % photos.length;
+    img.classList.add("fade");
+    const next = new Image();
+    next.onload = next.onerror = () => { img.src = photos[i]; img.alt = `${isMe ? "Your" : `${m.name}'s`} photo ${i + 1}`; img.classList.remove("fade"); };
+    next.src = photos[i];
+    $("#pos").textContent = `${i + 1} of ${photos.length}`;
+    $$("#thumbs button").forEach((b, k) => { b.classList.toggle("on", k === i); if (k === i) b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); });
+    if (push) history.replaceState(null, "", `gallery.html?id=${isMe ? "me" : m.id}&i=${i}`);
+    // Preload the neighbours so swiping feels instant.
+    [i + 1, i - 1].forEach(n => { const p = photos[(n + photos.length) % photos.length]; if (p) new Image().src = p; });
+  }
+  const likeBtn = $("[data-like]");
+  if (likeBtn && C.isLiked(m.id)) likeBtn.classList.add("on");
+
+  app.addEventListener("click", e => {
+    const st = e.target.closest("[data-step]"), th = e.target.closest("[data-i]");
+    if (st) show(i + +st.dataset.step);
+    if (th) show(+th.dataset.i);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") show(i + 1);
+    else if (e.key === "ArrowLeft") show(i - 1);
+    else if (e.key === "Escape") location.href = back;
+  });
+  // Swipe sideways on phones.
+  let sx = null;
+  $("#stage").addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, { passive: true });
+  $("#stage").addEventListener("touchend", e => {
+    if (sx === null) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    if (Math.abs(dx) > 40) show(dx < 0 ? i + 1 : i - 1);
+    sx = null;
+  });
+  show(i, false);
+})();
+</script>
+</body>
+</html>

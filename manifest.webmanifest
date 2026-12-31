@@ -1,0 +1,103 @@
+{
+  "id": "./",
+  "name": "connect · Meet people near you",
+  "short_name": "connect",
+  "description": "Meet verified people near you, chat in groups, watch live streams and send red packets.",
+  "start_url": "./swipe.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0b0d",
+  "theme_color": "#0b0b0d",
+  "categories": [
+    "social",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Swipe",
+      "url": "./swipe.html",
+      "icons": [
+        {
+          "src": "assets/icons/shortcut-96.png",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "Discover",
+      "url": "./index.html",
+      "icons": [
+        {
+          "src": "assets/icons/shortcut-96.png",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "Live",
+      "url": "./live.html",
+      "icons": [
+        {
+          "src": "assets/icons/shortcut-96.png",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "Messages",
+      "url": "./messages.html",
+      "icons": [
+        {
+          "src": "assets/icons/shortcut-96.png",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "Groups",
+      "url": "./groups.html",
+      "icons": [
+        {
+          "src": "assets/icons/shortcut-96.png",
+          "sizes": "96x96"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "assets/icons/screenshot-wide.png",
+      "sizes": "1440x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Discover people near you"
+    },
+    {
+      "src": "assets/icons/screenshot-narrow.png",
+      "sizes": "540x1170",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Discover on your phone"
+    }
+  ]
+}

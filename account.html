@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Your account</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="account">
+<main class="page"><div class="page-in" id="app"></div></main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, esc, ic } = C;
+  const app = $("#app");
+  if (!C.requireAuth(app, { icon: "user", title: "Your <em>account</em>", text: "Log in to manage your profile, location and settings." })) return;
+
+  const s = C.session();
+  const av = C.avatarOf(s);
+  const convs = C.joined().length;
+  document.title = "connect · Settings";
+
+  app.innerHTML = `
+    <a href="profile.html?id=me" class="back">${ic("back", 18)} Your profile</a>
+    <header class="ph">
+      <div>
+        <p class="eyebrow">${ic("settings", 14)} Settings</p>
+        <h1 class="h1">Account <em>settings</em></h1>
+      </div>
+    </header>
+
+    <div class="acct">
+      <div class="acct-card">
+        <div class="acct-id">
+          <span class="av" style="${av ? `background-image:url('${esc(av)}')` : ""}">${av ? "" : esc(s.name[0])}</span>
+          <div><h2 class="h3">${esc(s.name)}${s.verified ? " " + C.vb(18) : ""}</h2><p class="muted">${esc(s.email || "")}${s.demo ? " · Demo account" : ""}</p></div>
+        </div>
+        <div class="stats-row">
+          <div class="stat"><b>${C.likedCount()}</b><span>Likes sent</span></div>
+          <div class="stat"><b>${C.matches().length}</b><span>Matches</span></div>
+          <div class="stat"><b>${convs}</b><span>Groups</span></div>
+        </div>
+        <div class="ps-acts">
+          <a class="btn btn-primary" href="profile.html?id=me">View profile</a>
+          <a class="btn btn-ghost" href="edit-profile.html">Edit profile</a>
+        </div>
+      </div>
+
+      <div class="settings">
+        <div class="set-row">
+          <div><b>Location</b><small>Others only see your city and a rough distance.</small></div>
+          <label class="city">${ic("pin", 16)}<select data-city aria-label="Your city">${C.CITIES.map(c => `<option${c === C.city() ? " selected" : ""}>${c}</option>`).join("")}</select></label>
+        </div>
+        <div class="set-row">
+          <div><b>Coins</b><small>Use coins to send gifts on Live.</small></div>
+          <a class="btn btn-ghost btn-sm" href="coins.html">${C.coinIc(16)} <span data-coins>${C.coins().toLocaleString()}</span> · Get more</a>
+        </div>
+        <div class="set-row">
+          <div><b>Photo verification</b><small>${s.verified ? "You're verified. Your blue tick shows on your profile." : "Take a quick selfie to get the blue tick and appear in “Verified only” searches."}</small></div>
+          ${s.verified ? `<span class="pill verified">${ic("shield", 14)} Verified</span>` : `<a class="btn btn-accent btn-sm" href="verify.html">${ic("shield", 16)} Get verified</a>`}
+        </div>
+        <div class="set-row" data-install hidden>
+          <div><b>Install the app</b><small>Add connect to your home screen or desktop. It opens full screen and works offline.</small></div>
+          <button class="btn btn-accent btn-sm">${ic("download", 16)} Install</button>
+        </div>
+        <div class="set-row">
+          <div><b>Appearance</b><small>Switch between light and dark.</small></div>
+          <button class="btn btn-ghost btn-sm" data-theme-btn><span data-theme-ic></span><span data-theme-label></span></button>
+        </div>
+        <div class="set-row">
+          <div><b>Blocked people</b><small>${C.blockedCount() ? `${C.blockedCount()} blocked` : "You haven't blocked anyone."}</small></div>
+          <button class="btn btn-ghost btn-sm" id="unblock"${C.blockedCount() ? "" : " disabled"}>Unblock all</button>
+        </div>
+        <div class="set-row">
+          <div><b>Reset demo data</b><small>Clears likes, chats, blocks and gifts in this browser${s.demo ? ", and restores the demo profile" : ""}.</small></div>
+          <button class="btn btn-ghost btn-sm" id="reset">Reset</button>
+        </div>
+        <div class="set-row">
+          <div><b>Log out</b><small>You can log back in any time.</small></div>
+          <button class="btn btn-primary btn-sm" data-logout>${ic("logout", 16)} Log out</button>
+        </div>
+      </div>
+    </div>
+    ${C.footer()}`;
+
+  C.paintTheme();
+  C.paintInstall();
+  $("#unblock").onclick =() => { C.unblockAll(); C.flash("Everyone has been unblocked"); location.reload(); };
+  const reset = $("#reset");
+  reset.onclick = () => {
+    if (!reset.dataset.armed) { reset.dataset.armed = "1"; reset.textContent = "Tap again to confirm"; return; }
+    ["liked", "gchats", "gread", "support", "sread", "packets", "groups", "blocked", "giftlog", "follows"].forEach(k => C.ls.del(k));
+    if (s.demo) C.resetDemoProfile();
+    C.flash("Demo data reset");
+    location.reload();
+  };
+})();
+</script>
+</body>
+</html>

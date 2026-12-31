@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Meet verified people near you, chat in groups, watch live streams and send red packets.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="connect">
+<title>connect · Groups</title>
+<script>try{var t=JSON.parse(localStorage.getItem("cx-theme"));document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}document.documentElement.style.background=document.documentElement.dataset.theme==="light"?"#f8f7f4":"#0b0b0d"</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/connect.css">
+</head>
+<body data-page="messages">
+<main class="page"><div class="page-in" id="app"></div></main>
+
+<script src="assets/photos.js"></script>
+<script src="assets/connect.js"></script>
+<script>
+(() => {
+  const { $, esc, ic } = C;
+  const app = $("#app");
+  const s = C.session();
+  const mine = C.myInts();
+
+  const card = g => {
+    const mem = C.groupMembers(g), joined = s && C.isJoined(g.id);
+    const why = !joined && g.ints.filter(i => mine.has(i));
+    return `
+      <article class="gcard">
+        <div class="gcard-top"><span class="av av-group" style="width:58px;height:58px;font-size:27px">${g.icon}</span>
+          ${joined ? `<span class="pill on"><i class="dot"></i>Joined</span>` : why && why.length ? `<span class="pill">You like ${esc(why[0])}</span>` : ""}</div>
+        <h3>${esc(C.gname(g))}</h3>
+        <p>${esc(C.gdesc(g))}</p>
+        <div class="gcard-foot">
+          <span class="faces">${mem.slice(0, 4).map(m => `<span class="av" style="background-image:url(${C.avatar(m)})"></span>`).join("")}</span>
+          <small>${C.kfmt(C.groupSize(g))} members · ${C.groupOnline(g)} online</small>
+        </div>
+        ${joined
+          ? `<a class="btn btn-ghost btn-block" href="messages.html?g=${g.id}">${ic("chat", 17)} Open chat</a>`
+          : `<button class="btn btn-primary btn-block" data-join="${g.id}">Join group</button>`}
+      </article>`;
+  };
+
+  function render() {
+    const yours = s ? C.GROUPS.filter(g => C.isJoined(g.id)) : [];
+    const rest = C.GROUPS.filter(g => !yours.includes(g))
+      .sort((a, b) => b.ints.filter(i => mine.has(i)).length - a.ints.filter(i => mine.has(i)).length);
+    app.innerHTML = `
+      <header class="ph">
+        <div>
+          <p class="eyebrow">${ic("users", 14)} ${C.GROUPS.length} groups in ${esc(C.city())}</p>
+          <h1 class="h1">Meet people <em>in groups</em></h1>
+        </div>
+        <a class="btn btn-ghost btn-lg" href="messages.html?c=admins">${ic("shield", 18)} Message the admins</a>
+      </header>
+      <div class="notice">${ic("shield", 20)}<p><b>Personal messages are switched off on connect.</b> Everyone chats in groups, where it's public and safer. If you need help or want to report someone, message our admin team privately.</p></div>
+      ${yours.length ? `<section class="sec"><div class="sec-h"><h2>Your groups</h2><span class="count">${yours.length}</span></div><div class="ggrid2">${yours.map(card).join("")}</div></section>` : ""}
+      <section class="sec"><div class="sec-h"><h2>${yours.length ? "More groups" : "Suggested for you"}</h2></div><div class="ggrid2">${rest.map(card).join("") || '<p class="muted">You\'ve joined every group.</p>'}</div></section>
+      ${C.footer()}`;
+  }
+
+  app.addEventListener("click", e => {
+    const b = e.target.closest("[data-join]");
+    if (!b) return;
+    if (!s) { location.href = `login.html?next=${encodeURIComponent("groups.html")}`; return; }
+    const g = C.group(b.dataset.join);
+    C.join(g.id);
+    C.flash(`You joined ${C.gname(g)}`);
+    location.href = `messages.html?g=${g.id}`;
+  });
+  render();
+})();
+</script>
+</body>
+</html>
